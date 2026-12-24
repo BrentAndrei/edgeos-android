@@ -4,6 +4,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -18,8 +21,21 @@ jobs:
           gradle-version: '8.8'
       - name: Build EdgeOS Debug APK
         run: gradle assembleDebug --no-daemon
-      - name: Upload EdgeOS APK
+      - name: Copy Named APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk EdgeOS-v3.0-Esports-debug.apk
+      - name: Upload EdgeOS APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: EdgeOS-v3.0-Esports-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: EdgeOS-v3.0-Esports-debug.apk
+      - name: Attach APK to v3.0 GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view v3.0 >/dev/null 2>&1; then
+            gh release upload v3.0 EdgeOS-v3.0-Esports-debug.apk --clobber
+          else
+            gh release create v3.0 EdgeOS-v3.0-Esports-debug.apk \
+              --title "EdgeOS v3.0 — Esports Quant Edition" \
+              --notes "EdgeOS v3.0 Esports Quant Android APK"
+          fi
