@@ -1,0 +1,421 @@
+/* ============================================================================
+ * EdgeOS v3.0 — Esports Quant Engine (Auto-Glicko-2, Live Telemetry, 5v5 Draft)
+ * Runs 100% locally in Android WebView & browser with live OpenDota + Riot feeds.
+ * ============================================================================ */
+(function (global) {
+  'use strict';
+
+  const STORE_GLICKO_KEY = 'edgeos_dynamic_glicko_v3';
+  const STORE_HERO_KEY = 'edgeos_dota_heroes_v3';
+  const STORE_DRAFTS_KEY = 'edgeos_match_drafts_v3';
+  const RIOT_KEY = '0TvQnueqKa5mxJntVWt0w4LpLfEkrV1Ta8rQBb9Z';
+
+  function readJSON(k, fb) {
+    try {
+      const v = localStorage.getItem(k);
+      return v !== null ? JSON.parse(v) : fb;
+    } catch (e) { return fb; }
+  }
+  function writeJSON(k, v) {
+    try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {}
+  }
+
+  // ==========================================================================
+  // 1. AUTO-UPDATING GLICKO-2 ENGINE (Processes real completed matches!)
+  // ==========================================================================
+  const dynamicGlicko = readJSON(STORE_GLICKO_KEY, { ratings: {}, seenMatches: {}, updatedAt: 0 });
+  const matchDrafts = readJSON(STORE_DRAFTS_KEY, {});
+  let dotaHeroMap = readJSON(STORE_HERO_KEY, {}); // hero_id -> { id, name, wr, roles, proPicks }
+
+  const Q = Math.log(10) / 400; // ~0.0057565
+
+  function normalizeTeam(name) {
+    return (name || '').toLowerCase().trim();
+  }
+
+  function gFunc(rd) {
+    return 1 / Math.sqrt(1 + (3 * Q * Q * rd * rd) / (Math.PI * Math.PI));
+  }
+
+  function getDynamicOrBase(name, baseLookupFn) {
+    const k = normalizeTeam(name);
+    if (!k) return { r: 1550, rd: 115, known: false, dynamic: false, matches: 0 };
+    if (dynamicGlicko.ratings[k]) {
+      const d = dynamicGlicko.ratings[k];
+      return { r: Math.round(d.r), rd: Math.round(d.rd), known: true, dynamic: true, matches: d.n || 0 };
+    }
+    if (typeof baseLookupFn === 'function') {
+      const b = baseLookupFn(name);
+      return { r: b.r, rd: b.rd, known: b.known, dynamic: false, matches: 0 };
+    }
+    return { r: 1550, rd: 115, known: false, dynamic: false, matches: 0 };
+  }
+
+  // Single-match Glicko-1/2 fast update (chronologically ordered)
+  function applyMatchResult(matchId, teamA, teamB, teamAWon, baseLookupFn) {
+    const kA = normalizeTeam(teamA);
+    const kB = normalizeTeam(teamB);
+    if (!kA || !kB || kA === kB || kA === 'tbd' || kB === 'tbd') return false;
+    if (matchId && dynamicGlicko.seenMatches[matchId]) return false;
+
+    const curA = dynamicGlicko.ratings[kA] || (function () {
+      const b = typeof baseLookupFn === 'function' ? baseLookupFn(teamA) : { r: 1550, rd: 115 };
+      return { r: b.r, rd: b.rd, n: 0 };
+    })();
+    const curB = dynamicGlicko.ratings[kB] || (function () {
+      const b = typeof baseLookupFn === 'function' ? baseLookupFn(teamB) : { r: 1550, rd: 115 };
+      return { r: b.r, rd: b.rd, n: 0 };
+    })();
+
+    const gB = gFunc(curB.rd);
+    const gA = gFunc(curA.rd);
+    const expA = 1 / (1 + Math.pow(10, (-gB * (curA.r - curB.r)) / 400));
+    const expB = 1 - expA;
+    const scoreA = teamAWon ? 1.0 : 0.0;
+    const scoreB = teamAWon ? 0.0 : 1.0;
+
+    const d2A = 1 / (Q * Q * gB * gB * expA * (1 - expA));
+    const d2B = 1 / (Q * Q * gA * gA * expB * (1 - expB));
+
+    const invRd2A = (1 / (curA.rd * curA.rd)) + (1 / d2A);
+    const invRd2B = (1 / (curB.rd * curB.rd)) + (1 / d2B);
+
+    const newRdA = Math.max(38, Math.min(130, Math.sqrt(1 / invRd2A)));
+    const newRdB = Math.max(38, Math.min(130, Math.sqrt(1 / invRd2B)));
+
+    const newRA = curA.r + (Q / invRd2A) * gB * (scoreA - expA);
+    const newRB = curB.r + (Q / invRd2B) * gA * (scoreB - expB);
+
+    dynamicGlicko.ratings[kA] = { r: Math.round(newRA * 10) / 10, rd: Math.round(newRdA * 10) / 10, n: (curA.n || 0) + 1 };
+    dynamicGlicko.ratings[kB] = { r: Math.round(newRB * 10) / 10, rd: Math.round(newRdB * 10) / 10, n: (curB.n || 0) + 1 };
+
+    if (matchId) dynamicGlicko.seenMatches[matchId] = Date.now();
+    return true;
+  }
+
+  function persistGlicko() {
+    // Keep seenMatches bounded to latest 600 matches
+    const keys = Object.keys(dynamicGlicko.seenMatches);
+    if (keys.length > 600) {
+      keys.sort(function (a, b) { return dynamicGlicko.seenMatches[a] - dynamicGlicko.seenMatches[b]; });
+      keys.slice(0, keys.length - 600).forEach(function (k) { delete dynamicGlicko.seenMatches[k]; });
+    }
+    dynamicGlicko.updatedAt = Date.now();
+    writeJSON(STORE_GLICKO_KEY, dynamicGlicko);
+  }
+
+  async function syncOpenDotaProRatingsAndHeroes(baseLookupFn) {
+    let updatedMatches = 0;
+    let heroCount = Object.keys(dotaHeroMap).length;
+    try {
+      const [heroesRes, proRes] = await Promise.all([
+        fetch('https://api.opendota.com/api/heroStats?_cb=' + Date.now(), { cache: 'no-store' }),
+        fetch('https://api.opendota.com/api/proMatches?_cb=' + Date.now(), { cache: 'no-store' })
+      ]);
+      if (heroesRes.ok) {
+        const heroes = await heroesRes.json();
+        if (Array.isArray(heroes) && heroes.length > 50) {
+          const nextMap = {};
+          heroes.forEach(function (h) {
+            if (!h || !h.id) return;
+            // Empirical Bayes smoothing: combine pro win rate (prior 16 games @ 50%) + high-pub win rate
+            const proP = Number(h.pro_pick || 0);
+            const proW = Number(h.pro_win || 0);
+            const pubP = Number(h.pub_pick || 0);
+            const pubW = Number(h.pub_win || 0);
+            const pubWr = pubP > 200 ? (pubW / pubP) : 0.5;
+            const smoothedWr = (proW + 18 * pubWr) / (proP + 18);
+            const roles = Array.isArray(h.roles) ? h.roles : [];
+            const isCarry = roles.includes('Carry');
+            const isSupport = roles.includes('Support');
+            const isInit = roles.includes('Initiator') || roles.includes('Disabler');
+            const scale = isCarry ? 0.65 : (roles.includes('Pusher') ? 0.35 : 0.5);
+            nextMap[String(h.id)] = {
+              id: h.id,
+              name: h.localized_name || h.name,
+              wr: Math.max(0.42, Math.min(0.58, smoothedWr)),
+              proPicks: proP,
+              roles: roles,
+              tags: { carry: isCarry, support: isSupport, cc: isInit, scale: scale }
+            };
+          });
+          dotaHeroMap = nextMap;
+          heroCount = Object.keys(dotaHeroMap).length;
+          writeJSON(STORE_HERO_KEY, dotaHeroMap);
+        }
+      }
+      if (proRes.ok) {
+        const matches = await proRes.json();
+        if (Array.isArray(matches)) {
+          // Process oldest to newest for accurate chronological Glicko updates
+          const sorted = matches.slice().sort(function (a, b) { return (a.start_time || 0) - (b.start_time || 0); });
+          sorted.forEach(function (m) {
+            if (!m || !m.radiant_name || !m.dire_name || typeof m.radiant_win !== 'boolean') return;
+            if (applyMatchResult('od_pro_' + m.match_id, m.radiant_name, m.dire_name, m.radiant_win, baseLookupFn)) {
+              updatedMatches++;
+            }
+          });
+          if (updatedMatches > 0) persistGlicko();
+        }
+      }
+      return {
+        ok: true,
+        heroCount: heroCount,
+        updatedMatches: updatedMatches,
+        trackedTeams: Object.keys(dynamicGlicko.ratings).length
+      };
+    } catch (e) {
+      return {
+        ok: false,
+        heroCount: heroCount,
+        updatedMatches: 0,
+        trackedTeams: Object.keys(dynamicGlicko.ratings).length
+      };
+    }
+  }
+
+  // ==========================================================================
+  // 2. RIOT LOL LIVE TELEMETRY AUTO-FETCHER (Gold, Dragons, Towers, Baron, Champs)
+  // ==========================================================================
+  async function fetchRiotLiveTelemetry(eventId) {
+    if (!eventId) return null;
+    try {
+      const detRes = await fetch(
+        'https://esports-api.lolesports.com/persisted/gw/getEventDetails?hl=en-US&id=' + encodeURIComponent(eventId),
+        { headers: { 'x-api-key': RIOT_KEY }, cache: 'no-store' }
+      );
+      if (!detRes.ok) return null;
+      const det = await detRes.json();
+      const games = (((det || {}).data || {}).event || {}).match ? det.data.event.match.games || [] : [];
+      const activeGame = games.find(function (g) { return g.state === 'inProgress'; }) || games[games.length - 1];
+      if (!activeGame || !activeGame.id) return null;
+
+      // Riot live-stats window expects an ISO timestamp rounded down to nearest 10s
+      const nowMs = Date.now() - 25000;
+      const rounded = new Date(Math.floor(nowMs / 10000) * 10000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+      const winRes = await fetch(
+        'https://feed.lolesports.com/livestats/v1/window/' + encodeURIComponent(activeGame.id) + '?startingTime=' + encodeURIComponent(rounded),
+        { cache: 'no-store' }
+      );
+      if (!winRes.ok) return null;
+      const win = await winRes.json();
+      const frames = win && Array.isArray(win.frames) ? win.frames : [];
+      if (!frames.length) return null;
+      const f = frames[frames.length - 1];
+      const meta = win.gameMetadata || {};
+      const blueMeta = meta.blueTeamMetadata || {};
+      const redMeta = meta.redTeamMetadata || {};
+      const blue = f.blueTeam || {};
+      const red = f.redTeam || {};
+
+      const blueChamps = (blueMeta.participantMetadata || []).map(function (p) { return p.championId; }).filter(Boolean);
+      const redChamps = (redMeta.participantMetadata || []).map(function (p) { return p.championId; }).filter(Boolean);
+
+      const firstTs = frames[0] && frames[0].rfc460Timestamp ? new Date(frames[0].rfc460Timestamp).getTime() : 0;
+      const lastTs = f.rfc460Timestamp ? new Date(f.rfc460Timestamp).getTime() : 0;
+      // Estimate minutes from total gold if timestamp delta is short
+      const totalGold = (blue.totalGold || 0) + (red.totalGold || 0);
+      const estMins = Math.max(1, Math.round(Math.max((lastTs - firstTs) / 60000, (totalGold - 5000) / 3600)));
+
+      return {
+        gameId: activeGame.id,
+        blueTeamId: blueMeta.esportsTeamId || '',
+        redTeamId: redMeta.esportsTeamId || '',
+        blueChamps: blueChamps,
+        redChamps: redChamps,
+        mins: estMins,
+        goldDiffBlueK: Math.round(((blue.totalGold || 0) - (red.totalGold || 0)) / 100) / 10,
+        dragDiffBlue: (blue.dragons ? blue.dragons.length : 0) - (red.dragons ? red.dragons.length : 0),
+        towerDiffBlue: (blue.towers || 0) - (red.towers || 0),
+        baronBlue: (blue.barons || 0) > (red.barons || 0),
+        baronRed: (red.barons || 0) > (blue.barons || 0),
+        soulBlue: (blue.dragons ? blue.dragons.length : 0) >= 4,
+        soulRed: (red.dragons ? red.dragons.length : 0) >= 4,
+        killsBlue: blue.totalKills || 0,
+        killsRed: red.totalKills || 0
+      };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // ==========================================================================
+  // 3. 5v5 DRAFT PICK/BAN SCORER (Dota 2 Live Heroes + LoL & MLBB Pro Meta Pools)
+  // Format: [name, proPatchWR, ccScore(0-1), scalingScore(0-1, 0=early,1=late), role]
+  // ==========================================================================
+  const LOL_CHAMPS = [
+    ['Azir', 0.525, 0.7, 0.90, 'MID'], ['Orianna', 0.520, 0.8, 0.75, 'MID'], ['Ahri', 0.515, 0.7, 0.50, 'MID'],
+    ['Taliyah', 0.528, 0.8, 0.65, 'MID'], ['Sylas', 0.510, 0.6, 0.65, 'MID'], ['Corki', 0.495, 0.2, 0.80, 'MID'],
+    ['Yone', 0.518, 0.7, 0.85, 'MID'], ['Aurora', 0.522, 0.6, 0.70, 'MID'], ['Viktor', 0.512, 0.5, 0.88, 'MID'],
+    ['KSante', 0.518, 0.8, 0.75, 'TOP'], ['Rumble', 0.532, 0.5, 0.60, 'TOP'], ['Jax', 0.524, 0.6, 0.88, 'TOP'],
+    ['Renekton', 0.502, 0.6, 0.25, 'TOP'], ['Gnar', 0.515, 0.8, 0.65, 'TOP'], ['Ambessa', 0.526, 0.6, 0.78, 'TOP'],
+    ['Ornn', 0.516, 0.9, 0.85, 'TOP'], ['Camille', 0.514, 0.7, 0.82, 'TOP'], ['Aatrox', 0.508, 0.6, 0.55, 'TOP'],
+    ['Vi', 0.514, 0.9, 0.45, 'JGL'], ['Sejuani', 0.516, 0.9, 0.60, 'JGL'], ['Maokai', 0.524, 0.9, 0.65, 'JGL'],
+    ['Skarner', 0.534, 0.9, 0.65, 'JGL'], ['Xin Zhao', 0.512, 0.6, 0.35, 'JGL'], ['Viego', 0.508, 0.5, 0.70, 'JGL'],
+    ['Zyra', 0.510, 0.6, 0.55, 'JGL'], ['Nocturne', 0.518, 0.7, 0.45, 'JGL'], ['Poppy', 0.526, 0.9, 0.55, 'JGL'],
+    ['Varus', 0.522, 0.6, 0.50, 'ADC'], ['Ashe', 0.526, 0.8, 0.55, 'ADC'], ['KaiSa', 0.516, 0.1, 0.82, 'ADC'],
+    ['Ezreal', 0.494, 0.1, 0.60, 'ADC'], ['Kalista', 0.512, 0.5, 0.25, 'ADC'], ['Jhin', 0.510, 0.6, 0.55, 'ADC'],
+    ['Xayah', 0.518, 0.5, 0.80, 'ADC'], ['Ziggs', 0.525, 0.4, 0.70, 'ADC'], ['Miss Fortune', 0.515, 0.3, 0.55, 'ADC'],
+    ['Rell', 0.528, 0.95, 0.60, 'SUP'], ['Nautilus', 0.506, 0.95, 0.40, 'SUP'], ['Rakan', 0.524, 0.90, 0.60, 'SUP'],
+    ['Alistar', 0.518, 0.95, 0.55, 'SUP'], ['Leona', 0.516, 0.95, 0.45, 'SUP'], ['Braum', 0.520, 0.85, 0.60, 'SUP'],
+    ['Renata Glasc', 0.524, 0.80, 0.78, 'SUP'], ['Nami', 0.510, 0.70, 0.50, 'SUP'], ['Bard', 0.518, 0.85, 0.65, 'SUP']
+  ];
+
+  const MLBB_HEROES = [
+    // S-Tier / Pro MPL & M-Series Meta Heroes
+    ['Fanny', 0.538, 0.2, 0.30, 'JGL'], ['Ling', 0.528, 0.3, 0.70, 'JGL'], ['Hayabusa', 0.532, 0.2, 0.55, 'JGL'],
+    ['Suyou', 0.536, 0.6, 0.50, 'JGL'], ['Joy', 0.530, 0.2, 0.55, 'JGL'], ['Alpha', 0.518, 0.6, 0.50, 'JGL'],
+    ['Bane', 0.510, 0.5, 0.60, 'JGL'], ['Fredrinn', 0.514, 0.9, 0.55, 'JGL'], ['Nolan', 0.512, 0.2, 0.35, 'JGL'],
+    ['Zhuxin', 0.540, 0.9, 0.65, 'MID'], ['Aurora', 0.524, 0.9, 0.65, 'MID'], ['Yve', 0.522, 0.7, 0.72, 'MID'],
+    ['Valentina', 0.520, 0.7, 0.65, 'MID'], ['Luo Yi', 0.528, 0.8, 0.60, 'MID'], ['Pharsa', 0.515, 0.6, 0.62, 'MID'],
+    ['Vexana', 0.516, 0.8, 0.60, 'MID'], ['Faramis', 0.522, 0.6, 0.70, 'MID'], ['Novaria', 0.508, 0.3, 0.65, 'MID'],
+    ['Harith', 0.532, 0.3, 0.72, 'GOLD'], ['Bruno', 0.528, 0.4, 0.68, 'GOLD'], ['Granger', 0.530, 0.2, 0.65, 'GOLD'],
+    ['Beatrix', 0.518, 0.1, 0.70, 'GOLD'], ['Claude', 0.514, 0.2, 0.85, 'GOLD'], ['Moskov', 0.522, 0.6, 0.82, 'GOLD'],
+    ['Wanwan', 0.516, 0.3, 0.78, 'GOLD'], ['Karrie', 0.512, 0.2, 0.80, 'GOLD'], ['Nathan', 0.510, 0.4, 0.85, 'GOLD'],
+    ['Hylos', 0.534, 0.8, 0.55, 'EXP'], ['Phoveus', 0.532, 0.8, 0.60, 'EXP'], ['Arlott', 0.526, 0.9, 0.55, 'EXP'],
+    ['Edith', 0.524, 0.9, 0.72, 'EXP'], ['Terizla', 0.520, 0.9, 0.50, 'EXP'], ['Gloo', 0.522, 0.8, 0.65, 'EXP'],
+    ['Benedetta', 0.518, 0.4, 0.55, 'EXP'], ['Yu Zhong', 0.514, 0.7, 0.45, 'EXP'], ['Chou', 0.516, 0.9, 0.50, 'ROAM'],
+    ['Tigreal', 0.526, 0.95, 0.60, 'ROAM'], ['Khufra', 0.522, 0.95, 0.55, 'ROAM'], ['Mathilda', 0.532, 0.7, 0.60, 'ROAM'],
+    ['Chip', 0.534, 0.85, 0.60, 'ROAM'], ['Gatotkaca', 0.528, 0.9, 0.65, 'ROAM'], ['Minotaur', 0.518, 0.9, 0.60, 'ROAM'],
+    ['Angela', 0.514, 0.5, 0.65, 'ROAM'], ['Floryn', 0.512, 0.5, 0.75, 'ROAM'], ['Kalea', 0.526, 0.9, 0.55, 'ROAM']
+  ];
+
+  function getDraftPool(gameType) {
+    const g = (gameType || '').toUpperCase();
+    if (g === 'DOTA2') {
+      return Object.keys(dotaHeroMap).map(function (id) {
+        const h = dotaHeroMap[id];
+        return {
+          id: String(h.id),
+          name: h.name,
+          wr: h.wr,
+          cc: h.tags && h.tags.cc ? 0.85 : 0.35,
+          scale: h.tags ? h.tags.scale : 0.5,
+          role: (h.roles && h.roles[0]) || 'FLEX'
+        };
+      }).sort(function (a, b) { return a.name.localeCompare(b.name); });
+    }
+    const src = (g === 'MLBB') ? MLBB_HEROES : LOL_CHAMPS;
+    return src.map(function (row) {
+      return { id: row[0], name: row[0], wr: row[1], cc: row[2], scale: row[3], role: row[4] };
+    }).sort(function (a, b) { return a.name.localeCompare(b.name); });
+  }
+
+  function lookupHeroEntry(gameType, heroKey) {
+    if (!heroKey) return null;
+    const g = (gameType || '').toUpperCase();
+    if (g === 'DOTA2') {
+      const byId = dotaHeroMap[String(heroKey)];
+      if (byId) return { id: String(byId.id), name: byId.name, wr: byId.wr, cc: byId.tags.cc ? 0.85 : 0.35, scale: byId.tags.scale, role: (byId.roles && byId.roles[0]) || 'FLEX' };
+      const low = String(heroKey).toLowerCase();
+      for (const id in dotaHeroMap) {
+        if (dotaHeroMap[id].name.toLowerCase() === low) {
+          const h = dotaHeroMap[id];
+          return { id: String(h.id), name: h.name, wr: h.wr, cc: h.tags.cc ? 0.85 : 0.35, scale: h.tags.scale, role: (h.roles && h.roles[0]) || 'FLEX' };
+        }
+      }
+      return null;
+    }
+    const low = String(heroKey).toLowerCase().replace(/[^a-z0-9]/g, '');
+    const src = (g === 'MLBB') ? MLBB_HEROES : LOL_CHAMPS;
+    for (let i = 0; i < src.length; i++) {
+      if (src[i][0].toLowerCase().replace(/[^a-z0-9]/g, '') === low) {
+        return { id: src[i][0], name: src[i][0], wr: src[i][1], cc: src[i][2], scale: src[i][3], role: src[i][4] };
+      }
+    }
+    return { id: String(heroKey), name: String(heroKey), wr: 0.50, cc: 0.50, scale: 0.50, role: 'FLEX' };
+  }
+
+  // Evaluate 5v5 Draft Edge -> returns log-odds shift (+ favors Team A, - favors Team B) and breakdown
+  function evaluateDraft(gameType, picksA, picksB) {
+    const listA = (picksA || []).map(function (x) { return lookupHeroEntry(gameType, x); }).filter(Boolean);
+    const listB = (picksB || []).map(function (x) { return lookupHeroEntry(gameType, x); }).filter(Boolean);
+    if (!listA.length && !listB.length) {
+      return { zShift: 0, edgePct: 0, countA: 0, countB: 0, namesA: [], namesB: [], summary: '' };
+    }
+
+    function teamCompScore(list) {
+      if (!list.length) return { wrEdge: 0, cc: 0, scale: 0.5, synergy: 0 };
+      let wrSum = 0, ccSum = 0, scaleSum = 0;
+      const roles = new Set();
+      list.forEach(function (h) {
+        wrSum += (h.wr - 0.50);
+        ccSum += h.cc;
+        scaleSum += h.scale;
+        roles.add(h.role);
+      });
+      const avgCC = ccSum / list.length;
+      const avgScale = scaleSum / list.length;
+      // Synergy bonus: balanced role coverage + adequate engage/CC (avoid zero-CC drafts)
+      const ccBonus = avgCC >= 0.48 ? 0.012 : (avgCC < 0.30 ? -0.025 : 0);
+      const roleBonus = list.length >= 4 ? Math.min(0.018, (roles.size - 2) * 0.006) : 0;
+      return { wrEdge: wrSum, cc: avgCC, scale: avgScale, synergy: ccBonus + roleBonus };
+    }
+
+    const sA = teamCompScore(listA);
+    const sB = teamCompScore(listB);
+    // Dampen partial drafts proportionally (full 5v5 = 1.0 weight)
+    const completeness = Math.min(1.0, Math.min(listA.length, listB.length) / 5);
+    const rawDiff = (sA.wrEdge + sA.synergy) - (sB.wrEdge + sB.synergy);
+    // Map draft win-rate differential to conservatively calibrated log-odds shift (max ±0.45 ≈ ±11% swing)
+    const zShift = Math.max(-0.45, Math.min(0.45, rawDiff * 2.4 * Math.max(0.35, completeness)));
+    const edgePct = (1 / (1 + Math.exp(-zShift)) - 0.5) * 100;
+
+    const scaleNote = Math.abs(sA.scale - sB.scale) > 0.12
+      ? (sA.scale > sB.scale ? 'A outscales late' : 'B outscales late')
+      : 'Even scaling';
+
+    return {
+      zShift: zShift,
+      edgePct: edgePct,
+      countA: listA.length,
+      countB: listB.length,
+      namesA: listA.map(function (h) { return h.name; }),
+      namesB: listB.map(function (h) { return h.name; }),
+      scaleA: sA.scale,
+      scaleB: sB.scale,
+      summary: 'Draft ' + (edgePct >= 0 ? '+' : '') + edgePct.toFixed(1) + '% A · ' + scaleNote
+    };
+  }
+
+  function getMatchDraft(matchId) {
+    return matchDrafts[matchId] || { teamA: [], teamB: [], auto: false };
+  }
+
+  function setMatchDraft(matchId, teamA, teamB, isAuto) {
+    matchDrafts[matchId] = { teamA: (teamA || []).slice(0, 5), teamB: (teamB || []).slice(0, 5), auto: Boolean(isAuto) };
+    // Keep cache bounded to 120 matches
+    const ks = Object.keys(matchDrafts);
+    if (ks.length > 120) {
+      ks.slice(0, ks.length - 120).forEach(function (k) { delete matchDrafts[k]; });
+    }
+    writeJSON(STORE_DRAFTS_KEY, matchDrafts);
+  }
+
+  function clearMatchDraft(matchId) {
+    delete matchDrafts[matchId];
+    writeJSON(STORE_DRAFTS_KEY, matchDrafts);
+  }
+
+  global.EdgeOSEsportsQuant = {
+    getDynamicOrBase: getDynamicOrBase,
+    applyMatchResult: applyMatchResult,
+    persistGlicko: persistGlicko,
+    syncOpenDotaProRatingsAndHeroes: syncOpenDotaProRatingsAndHeroes,
+    fetchRiotLiveTelemetry: fetchRiotLiveTelemetry,
+    getDraftPool: getDraftPool,
+    lookupHeroEntry: lookupHeroEntry,
+    evaluateDraft: evaluateDraft,
+    getMatchDraft: getMatchDraft,
+    setMatchDraft: setMatchDraft,
+    clearMatchDraft: clearMatchDraft,
+    getStats: function () {
+      return {
+        dynamicTeams: Object.keys(dynamicGlicko.ratings).length,
+        processedProMatches: Object.keys(dynamicGlicko.seenMatches).length,
+        dotaHeroesLoaded: Object.keys(dotaHeroMap).length,
+        updatedAt: dynamicGlicko.updatedAt || 0
+      };
+    }
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -9,13 +9,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="EdgeOS" />
   <title>EdgeOS — TailEdge Sports &amp; ClutchEdge Esports (Real Live Quant)</title>
-  <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
-  <link rel="apple-touch-icon" href="./icon-192.png" />
   <script>
-    // Capture Android Chrome PWA install prompt IMMEDIATELY before DOM/CDN scripts load
+    // Capture Android Chrome PWA install prompt IMMEDIATELY before DOM scripts load
     window.__deferredInstallPrompt = null;
-    window.__pwaInstalled = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
+    window.__pwaInstalled = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || (typeof window.EdgeOSAndroid !== 'undefined');
     window.addEventListener('beforeinstallprompt', function(e) {
       e.preventDefault();
       window.__deferredInstallPrompt = e;
@@ -35,7 +32,7 @@
       } catch (e) {}
     })();
   </script>
-  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="stylesheet" href="./tailwind.min.css" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
@@ -88,12 +85,19 @@
               <h1 id="brandTitle" class="text-base font-black tracking-tight text-white truncate">EdgeOS</h1>
               <span class="px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0">REAL ONLY</span>
             </div>
-            <p id="brandSub" class="text-[11px] text-gray-400 truncate">TailEdge Sports &bull; ClutchEdge Esports</p>
+            <p id="brandSub" class="text-[11px] text-gray-400 truncate">Sports &bull; League of Legends &bull; Esports</p>
           </div>
         </div>
 
-        <!-- Direct Action Buttons: Refresh + REAL Install/Download -->
+        <!-- Direct Action Buttons: Alerts + Refresh + REAL Install/Download -->
         <div class="flex items-center gap-1.5 shrink-0">
+          <button id="alertsBtn" type="button" title="Push Notifications" class="m3-ripple relative w-9 h-9 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 flex items-center justify-center">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+              <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+            </svg>
+            <span id="alertsDot" class="hidden absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-400"></span>
+          </button>
           <button id="refreshBtn" type="button" title="Refresh live feeds" class="m3-ripple w-9 h-9 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 flex items-center justify-center">
             <svg id="refreshIcon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"></path>
@@ -111,17 +115,19 @@
         </div>
       </div>
 
-      <!-- Separate Mode Switcher Menu: TailEdge (Sports) vs ClutchEdge (Esports) -->
-      <div id="modeSwitcherWrap" class="mt-2.5 grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-white/[0.04] border border-white/10">
-        <button id="switchSportsBtn" type="button" class="m3-ripple py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 bg-emerald-500 text-black shadow-md">
-          <span>TailEdge</span>
-          <span class="opacity-80 font-bold">Sports</span>
-          <span id="sportsCountBadge" class="ml-0.5 px-1.5 py-0.5 rounded-full text-[10px] bg-black/20 font-mono-num">0</span>
+      <!-- Separate 3-Way Mode Switcher: TailEdge (Sports) | League of Legends | ClutchEdge (Esports) -->
+      <div id="modeSwitcherWrap" class="mt-2.5 grid grid-cols-3 gap-1 p-1 rounded-2xl bg-white/[0.04] border border-white/10">
+        <button id="switchSportsBtn" type="button" class="m3-ripple py-2 px-2 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 bg-emerald-500 text-black shadow-md">
+          <span>Sports</span>
+          <span id="sportsCountBadge" class="px-1.5 py-0.5 rounded-full text-[10px] bg-black/20 font-mono-num">0</span>
         </button>
-        <button id="switchEsportsBtn" type="button" class="m3-ripple py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 text-gray-300 hover:text-white">
-          <span>ClutchEdge</span>
-          <span class="opacity-80 font-bold">Esports</span>
-          <span id="esportsCountBadge" class="ml-0.5 px-1.5 py-0.5 rounded-full text-[10px] bg-white/10 font-mono-num">0</span>
+        <button id="switchLolBtn" type="button" class="m3-ripple py-2 px-2 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 text-gray-300 hover:text-white">
+          <span>LoL</span>
+          <span id="lolCountBadge" class="px-1.5 py-0.5 rounded-full text-[10px] bg-white/10 font-mono-num">0</span>
+        </button>
+        <button id="switchEsportsBtn" type="button" class="m3-ripple py-2 px-2 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 text-gray-300 hover:text-white">
+          <span>Esports</span>
+          <span id="esportsCountBadge" class="px-1.5 py-0.5 rounded-full text-[10px] bg-white/10 font-mono-num">0</span>
         </button>
       </div>
     </div>
@@ -177,29 +183,38 @@
     <!-- ==================== VIEW 1 & 2: LIVE MATCHES (SPORTS / ESPORTS) ==================== -->
     <section id="matchesView" class="space-y-3"></section>
 
-    <!-- ==================== VIEW 3: MY PICKS & CALIBRATION ==================== -->
+    <!-- ==================== VIEW 3: MY PICKS & CALIBRATION (PAPER-TRADING & CLV) ==================== -->
     <section id="picksView" class="hidden space-y-3">
-      <!-- Accuracy KPI Row -->
+      <!-- Real-Money Readiness & Edge Proof Banner -->
+      <div id="edgeReadinessCard" class="card-surface rounded-2xl p-3.5 border border-cyan-500/25 bg-gradient-to-r from-cyan-500/[0.08] via-[#0B0F17] to-emerald-500/[0.08] space-y-1.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="text-xs font-black text-white">Paper-Trading &amp; Model-vs-Market Proof</div>
+          <span id="edgeVerdictPill" class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-400/20 text-amber-300 border border-amber-400/30 shrink-0">PAPER MODE</span>
+        </div>
+        <div id="edgeVerdictSub" class="text-[11px] text-gray-300">Log 50+ forward picks with market odds &amp; closing lines to verify real CLV and beat the market Brier score before risking cash.</div>
+      </div>
+
+      <!-- Accuracy & Paper Bankroll KPI Row -->
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
         <div class="card-surface rounded-2xl p-3">
-          <div class="text-[10px] font-bold uppercase tracking-wider text-gray-400">Real Record</div>
-          <div id="kpiRecord" class="text-lg font-black text-white font-mono-num mt-0.5">0W - 0L</div>
-          <div id="kpiWinRate" class="text-[11px] text-gray-400">No graded picks</div>
+          <div class="text-[10px] font-bold uppercase tracking-wider text-gray-400">Paper Bankroll</div>
+          <div id="kpiPaperBankroll" class="text-lg font-black text-emerald-400 font-mono-num mt-0.5">$1,000</div>
+          <div id="kpiRecord" class="text-[11px] text-gray-400 font-mono-num">0W - 0L · 0%</div>
         </div>
         <div class="card-surface rounded-2xl p-3">
-          <div class="text-[10px] font-bold uppercase tracking-wider text-gray-400">Brier Score</div>
+          <div class="text-[10px] font-bold uppercase tracking-wider text-gray-400">Model vs Market Brier</div>
           <div id="kpiBrier" class="text-lg font-black text-cyan-300 font-mono-num mt-0.5">&mdash;</div>
-          <div class="text-[11px] text-gray-400">&lt; 0.200 = sharp</div>
+          <div id="kpiMarketBrier" class="text-[11px] text-gray-400">Market: &mdash; (lower wins)</div>
         </div>
         <div class="card-surface rounded-2xl p-3">
-          <div class="text-[10px] font-bold uppercase tracking-wider text-gray-400">Real ROI</div>
+          <div class="text-[10px] font-bold uppercase tracking-wider text-gray-400">Avg CLV / Real ROI</div>
           <div id="kpiRoi" class="text-lg font-black text-emerald-400 font-mono-num mt-0.5">0.0%</div>
-          <div id="kpiUnits" class="text-[11px] text-gray-400">0.00u net</div>
+          <div id="kpiClv" class="text-[11px] text-gray-400">CLV: &mdash; · 0.00u</div>
         </div>
         <div class="card-surface rounded-2xl p-3">
-          <div class="text-[10px] font-bold uppercase tracking-wider text-gray-400">Active Tickets</div>
+          <div class="text-[10px] font-bold uppercase tracking-wider text-gray-400">Open Tickets</div>
           <div id="kpiOpen" class="text-lg font-black text-amber-300 font-mono-num mt-0.5">0</div>
-          <div class="text-[11px] text-gray-400">Grade when final</div>
+          <div id="kpiWinRate" class="text-[11px] text-gray-400">No graded picks</div>
         </div>
       </div>
 
@@ -250,6 +265,40 @@
         </div>
       </div>
 
+      <!-- Push Notifications & Live Alerts -->
+      <div class="card-surface rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-black text-white">Push Notifications &amp; Live Alerts</h2>
+            <p id="notifStatusText" class="text-[11px] text-gray-400 mt-0.5">Tap Enable to receive live Android / browser alerts.</p>
+          </div>
+          <span id="notifStatusPill" class="px-2 py-0.5 rounded-full text-[10px] font-black bg-white/10 text-gray-300 shrink-0">OFF</span>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="enableNotifBtn" type="button" class="m3-ripple py-2 px-3 rounded-xl bg-emerald-500 text-black text-xs font-black">Enable Alerts</button>
+          <button id="testNotifBtn" type="button" class="m3-ripple py-2 px-3 rounded-xl bg-white/10 border border-white/15 text-white text-xs font-extrabold">Send Test Alert</button>
+        </div>
+        <button id="runBgScanBtn" type="button" class="hidden m3-ripple w-full py-2 px-3 rounded-xl bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 text-xs font-extrabold">Run Quant Background Scan Now</button>
+        <div class="space-y-2 pt-1 text-xs">
+          <label class="flex items-center justify-between py-1.5 border-b border-white/5">
+            <span class="text-gray-200 font-semibold">High-Confidence Picks (&ge;65%)</span>
+            <input id="alertConfToggle" type="checkbox" class="w-4 h-4 accent-emerald-500" checked />
+          </label>
+          <label class="flex items-center justify-between py-1.5 border-b border-white/5">
+            <span class="text-gray-200 font-semibold">Live Score Updates &amp; Finals</span>
+            <input id="alertScoreToggle" type="checkbox" class="w-4 h-4 accent-emerald-500" checked />
+          </label>
+          <label class="flex items-center justify-between py-1.5 border-b border-white/5">
+            <span class="text-gray-200 font-semibold">Value Edge Alerts (&ge;+4.0% EV)</span>
+            <input id="alertEdgeToggle" type="checkbox" class="w-4 h-4 accent-emerald-500" checked />
+          </label>
+          <label class="flex items-center justify-between py-1.5">
+            <span class="text-gray-200 font-semibold">Match Starting Soon (&le;15 min)</span>
+            <input id="alertStartToggle" type="checkbox" class="w-4 h-4 accent-emerald-500" checked />
+          </label>
+        </div>
+      </div>
+
       <!-- Bankroll & Auto-Refresh Settings -->
       <div class="card-surface rounded-2xl p-4 space-y-3">
         <h2 class="text-sm font-black text-white">Kelly Bankroll &amp; Live Refresh</h2>
@@ -294,6 +343,7 @@
             <label for="mCategory" class="block text-gray-400 font-bold mb-1">App Section</label>
             <select id="mCategory" class="w-full bg-black border border-white/15 rounded-xl px-2.5 py-2 text-white">
               <option value="sports">TailEdge (Sports)</option>
+              <option value="lol">League of Legends (LoL)</option>
               <option value="esports">ClutchEdge (Esports)</option>
             </select>
           </div>
@@ -395,9 +445,9 @@
 
   <!-- ==================== ANDROID MATERIAL 3 BOTTOM NAVIGATION ==================== -->
   <nav class="bottom-nav fixed bottom-0 inset-x-0 z-40 border-t border-white/10">
-    <div class="max-w-3xl mx-auto grid grid-cols-4 px-2 pt-1.5">
+    <div class="max-w-3xl mx-auto grid grid-cols-5 px-1 pt-1.5">
       <button id="navSports" type="button" class="m3-ripple flex flex-col items-center gap-0.5 py-1 text-emerald-400">
-        <div id="navSportsPill" class="px-4 py-1 rounded-full bg-emerald-500/20">
+        <div id="navSportsPill" class="px-3 py-1 rounded-full bg-emerald-500/20">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="9"></circle>
             <path d="M5.6 5.6c4.2 3.2 4.2 9.6 0 12.8"></path>
@@ -405,11 +455,20 @@
             <line x1="12" y1="3" x2="12" y2="21"></line>
           </svg>
         </div>
-        <span class="text-[10px] font-extrabold">TailEdge</span>
+        <span class="text-[10px] font-extrabold">Sports</span>
+      </button>
+
+      <button id="navLol" type="button" class="m3-ripple flex flex-col items-center gap-0.5 py-1 text-gray-400">
+        <div id="navLolPill" class="px-3 py-1 rounded-full">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="12 2 15 8.5 22 9.3 17 14.1 18.2 21 12 17.8 5.8 21 7 14.1 2 9.3 9 8.5 12 2"></polygon>
+          </svg>
+        </div>
+        <span class="text-[10px] font-bold">LoL</span>
       </button>
 
       <button id="navEsports" type="button" class="m3-ripple flex flex-col items-center gap-0.5 py-1 text-gray-400">
-        <div id="navEsportsPill" class="px-4 py-1 rounded-full">
+        <div id="navEsportsPill" class="px-3 py-1 rounded-full">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2" y="6" width="20" height="12" rx="4"></rect>
             <line x1="6" y1="12" x2="10" y2="12"></line>
@@ -418,23 +477,23 @@
             <circle cx="17.5" cy="13" r="1"></circle>
           </svg>
         </div>
-        <span class="text-[10px] font-bold">ClutchEdge</span>
+        <span class="text-[10px] font-bold">Esports</span>
       </button>
 
       <button id="navPicks" type="button" class="m3-ripple flex flex-col items-center gap-0.5 py-1 text-gray-400 relative">
-        <div id="navPicksPill" class="px-4 py-1 rounded-full relative">
+        <div id="navPicksPill" class="px-3 py-1 rounded-full relative">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 20V10"></path>
             <path d="M18 20V4"></path>
             <path d="M6 20v-4"></path>
           </svg>
-          <span id="picksBadge" class="hidden absolute -top-0.5 right-2 w-4 h-4 rounded-full bg-amber-400 text-black text-[9px] font-black flex items-center justify-center">0</span>
+          <span id="picksBadge" class="hidden absolute -top-0.5 right-1 w-4 h-4 rounded-full bg-amber-400 text-black text-[9px] font-black flex items-center justify-center">0</span>
         </div>
-        <span class="text-[10px] font-bold">My Picks</span>
+        <span class="text-[10px] font-bold">Picks</span>
       </button>
 
       <button id="navFeeds" type="button" class="m3-ripple flex flex-col items-center gap-0.5 py-1 text-gray-400">
-        <div id="navFeedsPill" class="px-4 py-1 rounded-full">
+        <div id="navFeedsPill" class="px-3 py-1 rounded-full">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M5 12.55a11 11 0 0 1 14.08 0"></path>
             <path d="M1.42 9a16 16 0 0 1 21.16 0"></path>
@@ -447,6 +506,7 @@
     </div>
   </nav>
 
+  <script src="./esports_quant.js"></script>
   <script>
     (function() {
       'use strict';
@@ -465,8 +525,9 @@
       }
 
       const state = {
-        tab: 'sports', // 'sports' | 'esports' | 'picks' | 'feeds'
+        tab: 'esports', // 'sports' | 'lol' | 'esports' | 'picks' | 'feeds'
         sportsFilter: 'ALL',
+        lolFilter: 'ALL',
         esportsFilter: 'ALL',
         picksFilter: 'ALL',
         ensembleMode: readStore('edgeos_ensemble_mode', 'pure'), // 'pure' | 'sharp'
@@ -475,11 +536,21 @@
         countdownSec: 15,
         countdownTimer: null,
         liveConnected: false,
+        notifEnabled: readStore('edgeos_notif_enabled', false),
+        notifPrefs: readStore('edgeos_notif_prefs', { conf: true, score: true, edge: true, start: true }),
+        notifiedKeys: readStore('edgeos_notified_keys', {}),
+        prevScores: {},
+        alertsPrimed: false,
+        savedLiveFinals: readStore('edgeos_live_finals_v1', []),
         pandaKey: readStore('edgeos_panda_key', ''),
         oddsKey: readStore('edgeos_odds_key', ''),
         sportsMatches: [],
+        lolMatches: [],
         esportsMatches: [],
         finishedGames: [],
+        lolLiveState: {},
+        lolLiveOpen: {},
+        draftOpen: {},
         manualMatches: readStore('edgeos_manual_matches', []),
         picks: readStore('edgeos_picks_v1', []),
         expandedIds: {},
@@ -525,7 +596,44 @@
         { id: 'fin_m8_7', category: 'esports', league: 'MLBB', date: 'Dec 17', teamA: 'Titan Esports Club', teamB: 'Team Yandex', scoreA: 0, scoreB: 1, bo: 1 },
         { id: 'fin_m8_8', category: 'esports', league: 'MLBB', date: 'Dec 17', teamA: 'Saigon Phantom', teamB: 'LYON', scoreA: 1, scoreB: 0, bo: 1 },
         { id: 'fin_m8_9', category: 'esports', league: 'MLBB', date: 'Dec 17', teamA: 'Guangzhou Gaming', teamB: 'Team Yandex', scoreA: 0, scoreB: 1, bo: 1 },
-        { id: 'fin_m8_10', category: 'esports', league: 'MLBB', date: 'Dec 17', teamA: 'Titan Esports Club', teamB: 'LYON', scoreA: 1, scoreB: 0, bo: 1 }
+        { id: 'fin_m8_10', category: 'esports', league: 'MLBB', date: 'Dec 17', teamA: 'Titan Esports Club', teamB: 'LYON', scoreA: 1, scoreB: 0, bo: 1 },
+        // 9 Real LoL Worlds 2026 Knockout & Play-In Series Finals (Bo5 Fearless Draft)
+        { id: 'fin_lol_1', category: 'lol', league: 'WORLDS', date: 'Nov 14', teamA: 'Bilibili Gaming', teamB: 'Gen.G', scoreA: 3, scoreB: 1, bo: 5 },
+        { id: 'fin_lol_2', category: 'lol', league: 'WORLDS', date: 'Nov 8', teamA: 'Bilibili Gaming', teamB: 'T1', scoreA: 3, scoreB: 1, bo: 5 },
+        { id: 'fin_lol_3', category: 'lol', league: 'WORLDS', date: 'Nov 7', teamA: 'Gen.G', teamB: 'Invictus Gaming', scoreA: 3, scoreB: 0, bo: 5 },
+        { id: 'fin_lol_4', category: 'lol', league: 'WORLDS', date: 'Nov 6', teamA: 'T1', teamB: 'Karmine Corp', scoreA: 3, scoreB: 1, bo: 5 },
+        { id: 'fin_lol_5', category: 'lol', league: 'WORLDS', date: 'Nov 5', teamA: 'Bilibili Gaming', teamB: 'Dplus KIA', scoreA: 3, scoreB: 0, bo: 5 },
+        { id: 'fin_lol_6', category: 'lol', league: 'WORLDS', date: 'Nov 4', teamA: 'Gen.G', teamB: 'LYON', scoreA: 3, scoreB: 0, bo: 5 },
+        { id: 'fin_lol_7', category: 'lol', league: 'WORLDS', date: 'Nov 3', teamA: 'Invictus Gaming', teamB: 'Top Esports', scoreA: 3, scoreB: 1, bo: 5 },
+        { id: 'fin_lol_8', category: 'lol', league: 'WORLDS', date: 'Oct 18', teamA: 'Karmine Corp', teamB: 'MVK Esports', scoreA: 3, scoreB: 0, bo: 5 },
+        { id: 'fin_lol_9', category: 'lol', league: 'WORLDS', date: 'Oct 15', teamA: 'Karmine Corp', teamB: 'Cloud9 KIA', scoreA: 3, scoreB: 2, bo: 5 }
+      ];
+
+      const VERIFIED_REAL_LOL = [
+        {
+          id: 'real_lol_lpl6_1', category: 'lol', league: 'TIER-2', source: 'Legends PL S6',
+          tournament: 'Legends Premier League S6 · Group Stage', teamA: 'Terreno Gioco', teamB: 'Valerion',
+          seriesA: 0, seriesB: 0, bo: 3, isLive: false, statusText: 'Legends PL S6 · Bo3',
+          startTime: '2026-12-21T18:00:00+08:00', rawMarketA: null, rawMarketB: null
+        },
+        {
+          id: 'real_lol_lpl6_2', category: 'lol', league: 'TIER-2', source: 'Legends PL S6',
+          tournament: 'Legends Premier League S6 · Group Stage', teamA: 'ONT', teamB: 'TA',
+          seriesA: 0, seriesB: 0, bo: 3, isLive: false, statusText: 'Legends PL S6 · Bo3',
+          startTime: '2026-12-21T21:00:00+08:00', rawMarketA: null, rawMarketB: null
+        },
+        {
+          id: 'real_lol_lpl6_3', category: 'lol', league: 'TIER-2', source: 'Legends PL S6',
+          tournament: 'Legends Premier League S6 · Group Stage', teamA: 'WLGaming Esports', teamB: 'Arctic Pandas',
+          seriesA: 0, seriesB: 0, bo: 3, isLive: false, statusText: 'Legends PL S6 · Bo3',
+          startTime: '2026-12-22T00:00:00+08:00', rawMarketA: null, rawMarketB: null
+        },
+        {
+          id: 'real_lol_lpl6_4', category: 'lol', league: 'TIER-2', source: 'Legends PL S6',
+          tournament: 'Legends Premier League S6 · Group Stage', teamA: 'TP', teamB: 'GOB',
+          seriesA: 0, seriesB: 0, bo: 3, isLive: false, statusText: 'Legends PL S6 · Bo3',
+          startTime: '2026-12-22T03:00:00+08:00', rawMarketA: null, rawMarketB: null
+        }
       ];
 
       // Real Team Power Priors (Net-Rating / Elo-equivalent pts vs league average)
@@ -681,7 +789,7 @@
         const btn = document.getElementById('installAppBtn');
         const lbl = document.getElementById('installBtnLabel');
         if (!btn || !lbl) return;
-        if (window.__pwaInstalled) {
+        if (window.__pwaInstalled || hasAndroidNotifBridge()) {
           btn.classList.add('hidden');
           return;
         }
@@ -729,6 +837,275 @@
         } catch (e) {
           showToast('Download blocked in this view — open your Netlify URL in Chrome');
         }
+      }
+
+
+      // =========================================================================
+      // 2B. PUSH NOTIFICATIONS (NATIVE ANDROID APK BRIDGE + WEB NOTIFICATION API)
+      // =========================================================================
+      function hasAndroidNotifBridge() {
+        return typeof window.EdgeOSAndroid !== 'undefined' && typeof window.EdgeOSAndroid.notify === 'function';
+      }
+
+      function syncNativeAlertConfig() {
+        if (hasAndroidNotifBridge() && typeof window.EdgeOSAndroid.syncAlertConfig === 'function') {
+          try {
+            window.EdgeOSAndroid.syncAlertConfig(
+              Boolean(state.notifEnabled),
+              Boolean(state.notifPrefs.conf),
+              Boolean(state.notifPrefs.score),
+              Boolean(state.notifPrefs.edge),
+              Boolean(state.notifPrefs.start),
+              state.ensembleMode || 'pure',
+              state.oddsKey || '',
+              state.pandaKey || ''
+            );
+          } catch (e) {}
+        }
+      }
+
+      function markNotified(key) {
+        state.notifiedKeys[key] = Date.now();
+        // Keep cache bounded to last 200 keys
+        const ks = Object.keys(state.notifiedKeys);
+        if (ks.length > 200) {
+          ks.sort((a, b) => state.notifiedKeys[a] - state.notifiedKeys[b]);
+          ks.slice(0, ks.length - 200).forEach(k => delete state.notifiedKeys[k]);
+        }
+        writeStore('edgeos_notified_keys', state.notifiedKeys);
+      }
+
+      function sendPushAlert(title, body, dedupeKey) {
+        if (dedupeKey && state.notifiedKeys[dedupeKey]) return false;
+        let sent = false;
+
+        // 1) Native Android APK notification channel
+        if (hasAndroidNotifBridge()) {
+          try {
+            window.EdgeOSAndroid.notify(title, body);
+            sent = true;
+          } catch (e) {}
+        }
+
+        // 2) Web / PWA Service Worker notification
+        if (!sent && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          try {
+            if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+              navigator.serviceWorker.ready.then(function(reg) {
+                reg.showNotification(title, {
+                  body: body,
+                  icon: './icon-192.png',
+                  badge: './icon-192.png',
+                  vibrate: [150, 80, 150],
+                  tag: dedupeKey || ('edgeos_' + Date.now())
+                });
+              }).catch(function() {
+                try { new Notification(title, { body: body, icon: './icon-192.png' }); } catch (err) {}
+              });
+            } else {
+              new Notification(title, { body: body, icon: './icon-192.png' });
+            }
+            sent = true;
+          } catch (e) {}
+        }
+
+        if (sent && dedupeKey) markNotified(dedupeKey);
+        return sent;
+      }
+
+      function updateNotifUI() {
+        const dot = document.getElementById('alertsDot');
+        const pill = document.getElementById('notifStatusPill');
+        const txt = document.getElementById('notifStatusText');
+        const btn = document.getElementById('enableNotifBtn');
+        const bgScanBtn = document.getElementById('runBgScanBtn');
+        const isNative = hasAndroidNotifBridge();
+        const webGranted = typeof Notification !== 'undefined' && Notification.permission === 'granted';
+        const active = state.notifEnabled && (isNative || webGranted);
+
+        if (bgScanBtn) bgScanBtn.classList.toggle('hidden', !isNative);
+        if (dot) dot.classList.toggle('hidden', !active);
+        if (pill) {
+          pill.textContent = active ? (isNative ? 'ANDROID ON' : 'ON') : 'OFF';
+          pill.className = active
+            ? 'px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500 text-black shrink-0'
+            : 'px-2 py-0.5 rounded-full text-[10px] font-black bg-white/10 text-gray-300 shrink-0';
+        }
+        if (txt) {
+          txt.textContent = active
+            ? (isNative ? 'Native Android background quant alerts active (15m cycle).' : 'Live browser push notifications active.')
+            : (isNative ? 'Tap Enable to allow Android status-bar & background alerts.' : 'Tap Enable to allow live pick & score alerts.');
+        }
+        if (btn) {
+          btn.textContent = active ? 'Disable Alerts' : 'Enable Alerts';
+          btn.className = active
+            ? 'm3-ripple py-2 px-3 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-300 text-xs font-black'
+            : 'm3-ripple py-2 px-3 rounded-xl bg-emerald-500 text-black text-xs font-black';
+        }
+        const cEl = document.getElementById('alertConfToggle');
+        const sEl = document.getElementById('alertScoreToggle');
+        const eEl = document.getElementById('alertEdgeToggle');
+        const stEl = document.getElementById('alertStartToggle');
+        if (cEl) cEl.checked = Boolean(state.notifPrefs.conf);
+        if (sEl) sEl.checked = Boolean(state.notifPrefs.score);
+        if (eEl) eEl.checked = Boolean(state.notifPrefs.edge);
+        if (stEl) stEl.checked = Boolean(state.notifPrefs.start);
+      }
+
+      async function togglePushNotifications() {
+        const isNative = hasAndroidNotifBridge();
+        const webGranted = typeof Notification !== 'undefined' && Notification.permission === 'granted';
+        if (state.notifEnabled && (isNative || webGranted)) {
+          state.notifEnabled = false;
+          writeStore('edgeos_notif_enabled', false);
+          syncNativeAlertConfig();
+          updateNotifUI();
+          showToast('Push alerts paused');
+          return;
+        }
+        if (isNative) {
+          try {
+            if (typeof window.EdgeOSAndroid.requestNotifyPermission === 'function') {
+              window.EdgeOSAndroid.requestNotifyPermission();
+            }
+          } catch (e) {}
+          state.notifEnabled = true;
+          state.alertsPrimed = false;
+          writeStore('edgeos_notif_enabled', true);
+          syncNativeAlertConfig();
+          updateNotifUI();
+          checkAndDispatchAlerts();
+          sendPushAlert('EdgeOS Alerts Active', 'Background quant scanner enabled for Sports, LoL, Esports & +EV edges.', null);
+          showToast('Android push alerts enabled!');
+          return;
+        }
+        if (typeof Notification === 'undefined') {
+          showToast('Install the EdgeOS Android APK for native notifications');
+          return;
+        }
+        try {
+          const perm = await Notification.requestPermission();
+          if (perm === 'granted') {
+            state.notifEnabled = true;
+            state.alertsPrimed = false;
+            writeStore('edgeos_notif_enabled', true);
+            updateNotifUI();
+            checkAndDispatchAlerts();
+            sendPushAlert('EdgeOS Alerts Active', 'Live scores, high-confidence picks & value edges enabled.', null);
+            showToast('Push alerts enabled!');
+          } else {
+            showToast('Notification permission denied by browser');
+          }
+        } catch (e) {
+          showToast('Allow notifications in your phone Chrome or APK settings');
+        }
+      }
+
+      function recordFinishedGame(entry) {
+        if (!entry || !entry.id) return;
+        if (!state.finishedGames.some(fg => fg.id === entry.id)) {
+          state.finishedGames.unshift(entry);
+          if (!state.savedLiveFinals.some(fg => fg.id === entry.id)) {
+            state.savedLiveFinals.unshift(entry);
+            if (state.savedLiveFinals.length > 150) state.savedLiveFinals.length = 150;
+            writeStore('edgeos_live_finals_v1', state.savedLiveFinals);
+          }
+        }
+        // Auto-grade matching OPEN picks in My Picks!
+        const winnerIsA = entry.scoreA > entry.scoreB;
+        const winnerName = winnerIsA ? entry.teamA : entry.teamB;
+        const loserName = winnerIsA ? entry.teamB : entry.teamA;
+        let gradedAny = false;
+        state.picks.forEach(p => {
+          if (p.result !== 'OPEN') return;
+          const pMatchLow = (p.matchup || '').toLowerCase();
+          const idMatch = (p.matchId === entry.id) || ('espn_fin_' + (p.matchId || '').replace(/^espn_[A-Z]+_/, '') === entry.id);
+          const nameMatch = pMatchLow.includes(entry.teamA.toLowerCase()) && pMatchLow.includes(entry.teamB.toLowerCase());
+          if (idMatch || nameMatch) {
+            const pickLow = (p.pickTeam || '').toLowerCase();
+            if (pickLow === winnerName.toLowerCase() || winnerName.toLowerCase().includes(pickLow)) {
+              p.result = 'WIN';
+              gradedAny = true;
+              if (state.notifEnabled && state.notifPrefs.score) {
+                sendPushAlert('PICK HIT · ' + entry.league, p.pickTeam + ' defeated ' + loserName + ' (' + entry.scoreA + '-' + entry.scoreB + ')', 'grade_' + p.id);
+              }
+            } else if (pickLow === loserName.toLowerCase() || loserName.toLowerCase().includes(pickLow)) {
+              p.result = 'LOSS';
+              gradedAny = true;
+              if (state.notifEnabled && state.notifPrefs.score) {
+                sendPushAlert('PICK MISS · ' + entry.league, p.pickTeam + ' lost to ' + winnerName + ' (' + entry.scoreA + '-' + entry.scoreB + ')', 'grade_' + p.id);
+              }
+            }
+          }
+        });
+        if (gradedAny) writeStore('edgeos_picks_v1', state.picks);
+      }
+
+      function checkAndDispatchAlerts() {
+        if (!state.notifEnabled) return;
+        const all = [].concat(state.sportsMatches, state.lolMatches, state.esportsMatches);
+        // First pass after opening/enabling: prime scores & existing keys quietly to prevent alert spam burst
+        if (!state.alertsPrimed) {
+          all.forEach(m => {
+            const sk = (m.category === 'sports' ? (m.scoreA + '-' + m.scoreB) : ((m.seriesA || 0) + '-' + (m.seriesB || 0)));
+            state.prevScores[m.id] = sk;
+            const ev = m.category === 'sports'
+              ? evaluateSportsMatch(m)
+              : (m.category === 'lol' ? evaluateLolMatch(m) : evaluateEsportsMatch(m));
+            if (ev.pickProb >= 0.65) markNotified('conf_' + m.id + '_' + ev.pickTeam);
+            if (ev.evPct !== null && ev.evPct >= 4.0) markNotified('edge_' + m.id + '_' + ev.pickTeam);
+          });
+          state.alertsPrimed = true;
+          return;
+        }
+        const now = Date.now();
+        all.forEach(m => {
+          const ev = m.category === 'sports'
+            ? evaluateSportsMatch(m)
+            : (m.category === 'lol' ? evaluateLolMatch(m) : evaluateEsportsMatch(m));
+
+          // 1) Live score changes
+          const scoreKey = (m.category === 'sports' ? (m.scoreA + '-' + m.scoreB) : ((m.seriesA || 0) + '-' + (m.seriesB || 0)));
+          const prev = state.prevScores[m.id];
+          if (state.notifPrefs.score && m.isLive && prev && prev !== scoreKey) {
+            sendPushAlert(
+              'LIVE SCORE: ' + m.league,
+              m.teamA + ' ' + scoreKey + ' ' + m.teamB + ' · Winner pick: ' + ev.pickTeam + ' (' + (ev.pickProb * 100).toFixed(0) + '%)',
+              'score_' + m.id + '_' + scoreKey
+            );
+          }
+          state.prevScores[m.id] = scoreKey;
+
+          // 2) High-confidence pick (>= 65%)
+          if (state.notifPrefs.conf && ev.pickProb >= 0.65) {
+            sendPushAlert(
+              'Strong Pick · ' + m.league,
+              ev.pickTeam + ' to win (' + (ev.pickProb * 100).toFixed(1) + '%) vs ' + (ev.pickIsA ? m.teamB : m.teamA),
+              'conf_' + m.id + '_' + ev.pickTeam
+            );
+          }
+
+          // 3) Positive Value Edge (>= +4.0% EV)
+          if (state.notifPrefs.edge && ev.evPct !== null && ev.evPct >= 4.0) {
+            sendPushAlert(
+              '+' + ev.evPct.toFixed(1) + '% Value Edge · ' + m.league,
+              ev.pickTeam + ' (' + (ev.pickProb * 100).toFixed(1) + '% model vs market)',
+              'edge_' + m.id + '_' + ev.pickTeam
+            );
+          }
+
+          // 4) Match starting soon (0 to 15 min before start)
+          if (state.notifPrefs.start && m.startTime && !m.isLive) {
+            const minsUntil = (new Date(m.startTime).getTime() - now) / 60000;
+            if (minsUntil > 0 && minsUntil <= 15) {
+              sendPushAlert(
+                'Starting in ' + Math.ceil(minsUntil) + 'm · ' + m.league,
+                m.teamA + ' vs ' + m.teamB + ' · Pick: ' + ev.pickTeam,
+                'start_' + m.id
+              );
+            }
+          }
+        });
       }
 
       // =========================================================================
@@ -872,10 +1249,18 @@
         'faze': [1720, 52], 'faze clan': [1720, 52], 'mouz': [1715, 52], 'eternal fire': [1665, 60],
         'astralis': [1650, 60], 'virtus.pro': [1645, 60], 'heroic': [1655, 62], 'complexity': [1635, 64],
         'furia': [1640, 62], 'the mongolz': [1690, 58], 'mongolz': [1690, 58], 'aurora': [1645, 64],
-        // LoL
-        'hanwha life': [1745, 50], 'hle': [1745, 50], 'bilibili gaming': [1755, 50], 'blg': [1755, 50],
-        'top esports': [1715, 55], 'tes': [1715, 55], 'jdg': [1695, 58], 'weibo gaming': [1685, 58],
-        'dplus kia': [1675, 58], 'kt rolster': [1665, 60], 'flyquest': [1650, 64], 'cloud9': [1630, 65],
+        // LoL (Post-Worlds 2026 Global Power Ratings + Regional Calibration)
+        'bilibili gaming': [1810, 44], 'blg': [1810, 44], 'gen.g': [1795, 44], 'gen.g esports': [1795, 44],
+        't1': [1762, 46], 'hanwha life': [1750, 48], 'hanwha life esports': [1750, 48], 'hle': [1750, 48],
+        'invictus gaming': [1738, 52], 'ig': [1738, 52], 'top esports': [1720, 52], 'tes': [1720, 52],
+        'dplus kia': [1715, 52], 'dk': [1715, 52], 'jd gaming': [1710, 54], 'jdg': [1710, 54],
+        "anyone's legend": [1705, 55], 'kt rolster': [1700, 55], 'bnk fearx': [1692, 56], 'weibo gaming': [1690, 56],
+        'karmine corp': [1695, 55], 'kc': [1695, 55], 'g2 esports': [1685, 54], 'flyquest': [1678, 56],
+        'team liquid': [1672, 58], 'team liquid alienware': [1672, 58], 'movistar koi': [1665, 58],
+        'hanjin brion': [1655, 60], 'nongshim redforce': [1660, 60], 'dn soopers': [1668, 60],
+        'lyon': [1652, 62], 'cloud9 kia': [1650, 60], 'cloud9': [1650, 60], 'ctbc flying oyster': [1645, 62],
+        'team secret whales': [1638, 64], 'team we': [1660, 60], 'lgd gaming': [1648, 62], 'mvk esports': [1605, 66],
+        'valerion': [1642, 64], 'wlgaming esports': [1628, 66], 'terreno gioco': [1618, 68], 'arctic pandas': [1605, 68],
         // Dota 2
         'tundra esports': [1735, 54], 'tundra': [1735, 54], 'team falcons': [1760, 50], 'falcons': [1760, 50],
         'gaimin gladiators': [1720, 55], 'betboom team': [1710, 56], 'betboom': [1710, 56],
@@ -883,7 +1268,7 @@
         'og': [1625, 66], 'nigma galaxy': [1615, 68], 'talon esports': [1635, 65], 'heroic dota': [1650, 64]
       };
 
-      function lookupGlicko(teamName) {
+      function baseLookupGlicko(teamName) {
         const key = (teamName || '').toLowerCase().trim();
         if (GLICKO_DB[key]) return { r: GLICKO_DB[key][0], rd: GLICKO_DB[key][1], known: true };
         for (const k in GLICKO_DB) {
@@ -892,6 +1277,13 @@
           }
         }
         return { r: 1550, rd: 115, known: false };
+      }
+
+      function lookupGlicko(teamName) {
+        if (window.EdgeOSEsportsQuant) {
+          return window.EdgeOSEsportsQuant.getDynamicOrBase(teamName, baseLookupGlicko);
+        }
+        return baseLookupGlicko(teamName);
       }
 
       // Deterministic fast PRNG (Mulberry32) so Monte Carlo doesn't jitter randomly on every re-render
@@ -914,24 +1306,41 @@
         return h >>> 0;
       }
 
-      // Run 2,500-Trial Map-Pool Monte Carlo Series Simulator (Bo1 / Bo3 / Bo5)
+      // Run 2,500-Trial Map-Pool Monte Carlo Series Simulator (Bo1 / Bo3 / Bo5) + 5v5 Draft Edge
       function simulateEsportsSeries(match) {
         const gA = lookupGlicko(match.teamA);
         const gB = lookupGlicko(match.teamB);
         const combinedRD = Math.sqrt(gA.rd * gA.rd + gB.rd * gB.rd);
         const gPhi = 1 / Math.sqrt(1 + (3 * Math.pow(combinedRD / 173.7178, 2)) / (Math.PI * Math.PI));
-        let singleMapP = 1 / (1 + Math.exp(-gPhi * ((gA.r - gB.r) / 173.7178)));
+        let zPrior = gPhi * ((gA.r - gB.r) / 173.7178);
+
+        // 5v5 Draft Pick/Ban Edge (auto-populated for live Dota 2, manual/live for MLBB & LoL)
+        let draftInfo = null;
+        let zDraft = 0;
+        if (window.EdgeOSEsportsQuant && (match.league === 'DOTA2' || match.league === 'MLBB' || match.league === 'LOL')) {
+          const d = window.EdgeOSEsportsQuant.getMatchDraft(match.id);
+          if (d && (d.teamA.length || d.teamB.length)) {
+            draftInfo = window.EdgeOSEsportsQuant.evaluateDraft(match.league, d.teamA, d.teamB);
+            zDraft = draftInfo.zShift || 0;
+          }
+        }
+
+        let singleMapP = clampProb(invLogit(zPrior + zDraft));
+        const ratingTag = (gA.dynamic || gB.dynamic) ? 'Live Glicko-2' : 'Glicko-2';
 
         // Live OpenDota Gold-Lead & Kill-Diff Logistic Update
-        let liveNote = 'Glicko-2 + 2,500-Sim Map-Pool Monte Carlo';
+        let liveNote = ratingTag + ' + 2,500-Sim Map-Pool Monte Carlo';
         if (match.isLive && typeof match.goldLead === 'number' && typeof match.gameMins === 'number') {
           const mins = Math.max(3, match.gameMins);
           const priorDecay = Math.exp(-mins / 28);
-          const zPrior = logit(singleMapP) * priorDecay;
+          const draftDecay = Math.exp(-mins / 35);
           const zGold = (0.00028 * match.goldLead) / Math.sqrt(Math.max(mins, 5) / 20);
           const zKills = 0.042 * ((match.scoreA || 0) - (match.scoreB || 0));
-          singleMapP = clampProb(invLogit(zPrior + zGold + zKills));
-          liveNote = 'Live Gold-Lead (' + (match.goldLead >= 0 ? '+' : '') + match.goldLead + 'g @ ' + Math.round(mins) + 'm) + Glicko-2';
+          singleMapP = clampProb(invLogit(zPrior * priorDecay + zDraft * draftDecay + zGold + zKills));
+          liveNote = 'Live Gold (' + (match.goldLead >= 0 ? '+' : '') + match.goldLead + 'g @ ' + Math.round(mins) + 'm) + ' + ratingTag;
+        }
+        if (draftInfo && draftInfo.summary) {
+          liveNote += ' · ' + draftInfo.summary;
         }
 
         const bo = match.bo || 3;
@@ -939,8 +1348,8 @@
         const curA = match.seriesA || 0;
         const curB = match.seriesB || 0;
 
-        if (curA >= need) return { modelPA: 0.99, ciHalf: 1.0, detail: 'Series clinched', gA, gB };
-        if (curB >= need) return { modelPA: 0.01, ciHalf: 1.0, detail: 'Series clinched', gA, gB };
+        if (curA >= need) return { modelPA: 0.99, ciHalf: 1.0, detail: 'Series clinched', gA, gB, draftInfo };
+        if (curB >= need) return { modelPA: 0.01, ciHalf: 1.0, detail: 'Series clinched', gA, gB, draftInfo };
 
         const trials = 2500;
         const rng = mulberry32(hashStr(match.id + ':' + curA + ':' + curB + ':' + Math.round(singleMapP * 1000)));
@@ -951,7 +1360,6 @@
           let wA = curA, wB = curB;
           let mapIdx = 0;
           while (wA < need && wB < need && mapIdx < bo + 2) {
-            // Box-Muller map-pool shift
             const u1 = Math.max(1e-6, rng());
             const u2 = rng();
             const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
@@ -969,7 +1377,8 @@
           ciHalf: ciHalf,
           detail: liveNote + ' (Bo' + bo + ', Glicko ' + gA.r + ' vs ' + gB.r + ')',
           gA: gA,
-          gB: gB
+          gB: gB,
+          draftInfo: draftInfo
         };
       }
 
@@ -1050,6 +1459,108 @@
         };
       }
 
+
+      // Dedicated LoL Quant Engine v4: Live Glicko-2 + 5v5 Draft + Blue-Side (+3.2%) + Fearless Draft Monte Carlo + Auto Live Telemetry
+      function evaluateLolMatch(m) {
+        const gA = lookupGlicko(m.teamA);
+        const gB = lookupGlicko(m.teamB);
+        const combinedRD = Math.sqrt(gA.rd * gA.rd + gB.rd * gB.rd);
+        const gPhi = 1 / Math.sqrt(1 + (3 * Math.pow(combinedRD / 173.7178, 2)) / (Math.PI * Math.PI));
+        let zPrior = gPhi * ((gA.r - gB.r) / 173.7178);
+
+        const liveSt = state.lolLiveState[m.id] || { blueSide: 'none', mins: 0, goldK: 0, dragDiff: 0, towerDiff: 0, baron: 'none', soul: 'none' };
+
+        // 5v5 Champion Draft Edge
+        let draftInfo = null;
+        let zDraft = 0;
+        if (window.EdgeOSEsportsQuant) {
+          const d = window.EdgeOSEsportsQuant.getMatchDraft(m.id);
+          if (d && (d.teamA.length || d.teamB.length)) {
+            draftInfo = window.EdgeOSEsportsQuant.evaluateDraft('LOL', d.teamA, d.teamB);
+            zDraft = draftInfo.zShift || 0;
+          }
+        }
+
+        // Empirical Pro-LoL Blue-Side Advantage (+3.2% => +0.13 log-odds)
+        let blueShift = 0;
+        if (liveSt.blueSide === 'A') blueShift = 0.13;
+        else if (liveSt.blueSide === 'B') blueShift = -0.13;
+
+        let singleMapP = clampProb(invLogit(zPrior + blueShift + zDraft));
+        const ratingTag = (gA.dynamic || gB.dynamic) ? 'Live Glicko-2' : 'Glicko-2';
+        let liveNote = ratingTag + ' (' + gA.r + ' vs ' + gB.r + ') + Fearless Bo' + (m.bo || 3);
+        if (liveSt.blueSide !== 'none') {
+          liveNote += ' · Blue: ' + (liveSt.blueSide === 'A' ? m.teamA : m.teamB);
+        }
+
+        // Live In-Game Objective + Gold Lead Logistic Model (auto-pulled from Riot live-stats or manual)
+        if (liveSt.mins > 0) {
+          const t = Math.max(3, liveSt.mins);
+          const priorDecay = Math.exp(-t / 24);
+          const draftDecay = Math.exp(-t / 32);
+          const zGold = (0.31 * (liveSt.goldK || 0)) / Math.sqrt(Math.max(t, 6) / 15);
+          const zDrag = 0.22 * (liveSt.dragDiff || 0);
+          const zTower = 0.14 * (liveSt.towerDiff || 0);
+          const zBaron = liveSt.baron === 'A' ? 0.42 : (liveSt.baron === 'B' ? -0.42 : 0);
+          const zSoul = liveSt.soul === 'A' ? 0.55 : (liveSt.soul === 'B' ? -0.55 : 0);
+          singleMapP = clampProb(invLogit(zPrior * priorDecay + blueShift * priorDecay + zDraft * draftDecay + zGold + zDrag + zTower + zBaron + zSoul));
+          liveNote = (liveSt.auto ? 'Auto Live LoL @ ' : 'Live LoL @ ') + t + 'm (' + (liveSt.goldK >= 0 ? '+' : '') + liveSt.goldK + 'k gold, ΔDrag ' + liveSt.dragDiff + ')';
+        }
+        if (draftInfo && draftInfo.summary) {
+          liveNote += ' · ' + draftInfo.summary;
+        }
+
+        const bo = m.bo || 3;
+        const need = Math.ceil(bo / 2);
+        const curA = m.seriesA || 0;
+        const curB = m.seriesB || 0;
+
+        let modelPA = singleMapP;
+        if (curA >= need) modelPA = 0.99;
+        else if (curB >= need) modelPA = 0.01;
+        else if (bo > 1) {
+          const trials = 2500;
+          const rng = mulberry32(hashStr('lol:' + m.id + ':' + curA + ':' + curB + ':' + Math.round(singleMapP * 1000)));
+          let winsA = 0;
+          for (let i = 0; i < trials; i++) {
+            let wA = curA, wB = curB, gameNum = curA + curB + 1;
+            while (wA < need && wB < need && gameNum <= bo + 1) {
+              const fearlessStd = 0.065 + (gameNum >= 3 ? 0.025 : 0);
+              const u1 = Math.max(1e-6, rng());
+              const u2 = rng();
+              const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+              const pGame = (gameNum === curA + curB + 1 && (liveSt.mins > 0 || zDraft !== 0))
+                ? singleMapP
+                : clampProb(invLogit(zPrior) + z * fearlessStd);
+              if (rng() < pGame) wA++; else wB++;
+              gameNum++;
+            }
+            if (wA >= need) winsA++;
+          }
+          modelPA = clampProb(winsA / trials);
+        }
+
+        let deVig = null;
+        if (m.rawMarketA && m.rawMarketB) deVig = powerDeVig(m.rawMarketA, m.rawMarketB);
+        let finalPA = modelPA;
+        if (state.ensembleMode === 'sharp' && deVig) {
+          finalPA = clampProb(invLogit(0.65 * logit(modelPA) + 0.35 * logit(deVig.a)));
+        }
+        const pickIsA = finalPA >= 0.5;
+        const pickTeam = pickIsA ? m.teamA : m.teamB;
+        const pickProb = pickIsA ? finalPA : (1 - finalPA);
+        const marketPickProb = deVig ? (pickIsA ? deVig.a : deVig.b) : null;
+        const kelly = computeKellyAndEdge(pickProb, marketPickProb);
+        const ciHalf = Math.min(16, Math.max(2.8, combinedRD / 14));
+
+        return {
+          quantPA: modelPA, finalPA: finalPA, drawP: 0, deVig: deVig,
+          pickIsA: pickIsA, pickTeam: pickTeam, pickProb: clampProb(pickProb),
+          marketPickProb: marketPickProb, evPct: kelly.evPct, kellyPct: kelly.kellyPct,
+          stake: kelly.stake, ciHalf: ciHalf, formulaLabel: liveNote, draftInfo: draftInfo
+        };
+      }
+
       function evaluateEsportsMatch(m) {
         const sim = simulateEsportsSeries(m);
         let deVig = null;
@@ -1079,7 +1590,8 @@
           kellyPct: kelly.kellyPct,
           stake: kelly.stake,
           ciHalf: sim.ciHalf,
-          formulaLabel: sim.detail
+          formulaLabel: sim.detail,
+          draftInfo: sim.draftInfo || null
         };
       }
 
@@ -1136,8 +1648,8 @@
         return 0.5;
       }
 
-      async function fetchEspnLeague(league, url) {
-        const key = 'ESPN ' + league;
+      async function fetchEspnLeague(league, url, healthLabel) {
+        const key = 'ESPN ' + (healthLabel || league);
         try {
           const data = await fetchWithTimeout(url, 8000);
           const events = (data && data.events) ? data.events : [];
@@ -1154,14 +1666,12 @@
               const tB = aPost.team ? (aPost.team.displayName || aPost.team.name) : 'Away';
               const sA = Number(hPost.score || 0), sB = Number(aPost.score || 0);
               if (sA !== sB) {
-                if (!state.finishedGames.some(fg => fg.id === 'espn_fin_' + ev.id)) {
-                  state.finishedGames.unshift({
-                    id: 'espn_fin_' + ev.id, category: 'sports', league: league, date: 'Live Final',
-                    teamA: tA, teamB: tB, scoreA: sA, scoreB: sB,
-                    recordA: hPost.records && hPost.records[0] ? hPost.records[0].summary : '',
-                    recordB: aPost.records && aPost.records[0] ? aPost.records[0].summary : ''
-                  });
-                }
+                recordFinishedGame({
+                  id: 'espn_fin_' + ev.id, category: 'sports', league: league, date: formatShortDate(ev.date),
+                  teamA: tA, teamB: tB, scoreA: sA, scoreB: sB,
+                  recordA: hPost.records && hPost.records[0] ? hPost.records[0].summary : '',
+                  recordB: aPost.records && aPost.records[0] ? aPost.records[0].summary : ''
+                });
               }
               continue;
             }
@@ -1207,7 +1717,9 @@
           state.feedHealth[key] = { ok: true, count: out.length, msg: out.length + ' active/upcoming' };
           return out;
         } catch (err) {
-          state.feedHealth[key] = { ok: false, count: 0, msg: 'Blocked or offline' };
+          if (!state.feedHealth[key] || !state.feedHealth[key].ok) {
+            state.feedHealth[key] = { ok: false, count: 0, msg: 'Blocked or offline' };
+          }
           return [];
         }
       }
@@ -1298,8 +1810,24 @@
             const teamA = g.team_name_radiant || ('Radiant (' + (g.average_mmr || 'Pro') + ' MMR)');
             const teamB = g.team_name_dire || ('Dire (' + (g.average_mmr || 'Pro') + ' MMR)');
             const mins = Math.max(1, Math.round((g.game_time || 60) / 60));
+            const matchId = 'opendota_' + (g.match_id || i);
+
+            // Auto-extract live 5v5 Hero Draft from OpenDota players array
+            if (window.EdgeOSEsportsQuant && Array.isArray(g.players) && g.players.length >= 2) {
+              const radHeroes = [];
+              const direHeroes = [];
+              g.players.forEach(function(pl) {
+                if (!pl || !pl.hero_id) return;
+                if (Number(pl.team) === 0) radHeroes.push(String(pl.hero_id));
+                else if (Number(pl.team) === 1) direHeroes.push(String(pl.hero_id));
+              });
+              if (radHeroes.length || direHeroes.length) {
+                window.EdgeOSEsportsQuant.setMatchDraft(matchId, radHeroes, direHeroes, true);
+              }
+            }
+
             out.push({
-              id: 'opendota_' + (g.match_id || i),
+              id: matchId,
               category: 'esports',
               league: 'DOTA2',
               source: 'OpenDota Live',
@@ -1320,7 +1848,117 @@
               rawMarketB: null
             });
           }
-          state.feedHealth[key] = { ok: true, count: out.length, msg: out.length + ' live Dota 2 games' };
+          state.feedHealth[key] = { ok: true, count: out.length, msg: out.length + ' live Dota 2 games (auto-draft)' };
+          return out;
+        } catch (e) {
+          state.feedHealth[key] = { ok: false, count: 0, msg: 'Blocked or offline' };
+          return [];
+        }
+      }
+
+
+      async function fetchRiotLolEsports() {
+        const key = 'Riot LoL Esports';
+        const headers = { 'x-api-key': '0TvQnueqKa5mxJntVWt0w4LpLfEkrV1Ta8rQBb9Z' };
+        try {
+          const ctrl = new AbortController();
+          const t = setTimeout(function() { ctrl.abort(); }, 8000);
+          const [liveRes, schedRes] = await Promise.all([
+            fetch('https://esports-api.lolesports.com/persisted/gw/getLive?hl=en-US&_cb=' + Date.now(), { headers: headers, signal: ctrl.signal, cache: 'no-store' }),
+            fetch('https://esports-api.lolesports.com/persisted/gw/getSchedule?hl=en-US&_cb=' + Date.now(), { headers: headers, signal: ctrl.signal, cache: 'no-store' })
+          ]);
+          clearTimeout(t);
+          const liveJson = liveRes.ok ? await liveRes.json() : {};
+          const schedJson = schedRes.ok ? await schedRes.json() : {};
+          const liveEvents = (liveJson.data && liveJson.data.schedule && liveJson.data.schedule.events) || [];
+          const schedEvents = (schedJson.data && schedJson.data.schedule && schedJson.data.schedule.events) || [];
+          const combined = [].concat(liveEvents, schedEvents);
+          const out = [];
+          const seen = new Set();
+          let updatedGlicko = false;
+
+          for (let i = 0; i < combined.length; i++) {
+            const ev = combined[i];
+            if (!ev || !ev.match || !ev.match.teams || ev.match.teams.length < 2) continue;
+            const tA = ev.match.teams[0], tB = ev.match.teams[1];
+            if (!tA || !tB || tA.name === 'TBD' || tB.name === 'TBD') continue;
+            const id = 'riot_lol_' + (ev.match.id || (tA.name + '_' + tB.name + '_' + ev.startTime));
+            if (seen.has(id)) continue;
+            seen.add(id);
+
+            const lgRaw = (ev.league && ev.league.name ? ev.league.name : 'INTL').toUpperCase();
+            let lg = 'INTL';
+            if (lgRaw.includes('LCK')) lg = 'LCK';
+            else if (lgRaw.includes('LPL')) lg = 'LPL';
+            else if (lgRaw.includes('LEC')) lg = 'LEC';
+            else if (lgRaw.includes('LCS') || lgRaw.includes('LTA')) lg = 'LCS';
+            else if (lgRaw.includes('WORLD') || lgRaw.includes('MSI') || lgRaw.includes('FIRST STAND')) lg = 'INTL';
+            else lg = 'TIER-2';
+
+            const sA = tA.result ? Number(tA.result.gameWins || 0) : 0;
+            const sB = tB.result ? Number(tB.result.gameWins || 0) : 0;
+            const bo = ev.match.strategy && ev.match.strategy.count ? Number(ev.match.strategy.count) : 3;
+
+            if (ev.state === 'completed') {
+              if (sA !== sB) {
+                recordFinishedGame({
+                  id: id, category: 'lol', league: lg, date: formatShortDate(ev.startTime),
+                  teamA: tA.name, teamB: tB.name, scoreA: sA, scoreB: sB, bo: bo
+                });
+                if (window.EdgeOSEsportsQuant) {
+                  if (window.EdgeOSEsportsQuant.applyMatchResult(id, tA.name, tB.name, sA > sB, baseLookupGlicko)) {
+                    updatedGlicko = true;
+                  }
+                }
+              }
+              continue;
+            }
+
+            // Auto-pull Live LoL telemetry & champion draft for in-progress matches
+            if (ev.state === 'inProgress' && window.EdgeOSEsportsQuant && ev.id) {
+              window.EdgeOSEsportsQuant.fetchRiotLiveTelemetry(ev.id).then(function(tel) {
+                if (!tel) return;
+                const blueIsA = (tA.id && tel.blueTeamId && String(tA.id) === String(tel.blueTeamId));
+                const sign = blueIsA ? 1 : -1;
+                state.lolLiveState[id] = {
+                  auto: true,
+                  blueSide: blueIsA ? 'A' : 'B',
+                  mins: tel.mins,
+                  goldK: Math.round(tel.goldDiffBlueK * sign * 10) / 10,
+                  dragDiff: tel.dragDiffBlue * sign,
+                  towerDiff: tel.towerDiffBlue * sign,
+                  baron: tel.baronBlue ? (blueIsA ? 'A' : 'B') : (tel.baronRed ? (blueIsA ? 'B' : 'A') : 'none'),
+                  soul: tel.soulBlue ? (blueIsA ? 'A' : 'B') : (tel.soulRed ? (blueIsA ? 'B' : 'A') : 'none')
+                };
+                if (tel.blueChamps.length || tel.redChamps.length) {
+                  window.EdgeOSEsportsQuant.setMatchDraft(id, blueIsA ? tel.blueChamps : tel.redChamps, blueIsA ? tel.redChamps : tel.blueChamps, true);
+                }
+                renderAll();
+              }).catch(function() {});
+            }
+
+            out.push({
+              id: id,
+              category: 'lol',
+              league: lg,
+              source: 'Riot LoL Official',
+              tournament: (ev.league ? ev.league.name : 'LoL Esports') + (ev.blockName ? ' · ' + ev.blockName : ''),
+              teamA: tA.name,
+              teamB: tB.name,
+              seriesA: sA,
+              seriesB: sB,
+              bo: bo,
+              isLive: ev.state === 'inProgress',
+              statusText: ev.state === 'inProgress' ? ('LIVE · Bo' + bo) : ('Bo' + bo + ' · ' + (ev.league ? ev.league.name : 'LoL')),
+              startTime: ev.startTime || null,
+              rawMarketA: null,
+              rawMarketB: null
+            });
+          }
+          if (updatedGlicko && window.EdgeOSEsportsQuant) {
+            window.EdgeOSEsportsQuant.persistGlicko();
+          }
+          state.feedHealth[key] = { ok: true, count: out.length, msg: out.length + ' official matches' };
           return out;
         } catch (e) {
           state.feedHealth[key] = { ok: false, count: 0, msg: 'Blocked or offline' };
@@ -1430,29 +2068,66 @@
         if (icon) icon.classList.add('animate-spin');
         document.getElementById('feedStatusText').textContent = 'Syncing live feeds...';
 
-        function espnDateRange() {
-          const d0 = new Date();
-          const d1 = new Date(d0.getTime() + 6 * 86400000);
-          const fmt = d => d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
-          return '?dates=' + fmt(d0) + '-' + fmt(d1);
+        function espnDateOffset(offsetDays) {
+          const d = new Date(Date.now() + offsetDays * 86400000);
+          return d.getUTCFullYear() + String(d.getUTCMonth() + 1).padStart(2, '0') + String(d.getUTCDate()).padStart(2, '0');
         }
-        const dr = espnDateRange();
+        async function fetchEspnMultiDay(league, baseUrl, healthLabel) {
+          const hLabel = healthLabel || league;
+          // Always hit default live /scoreboard (guaranteed current US slate even on Manila mornings!)
+          // PLUS yesterday/today/tomorrow UTC dates, deduplicated by event ID.
+          const urls = [
+            baseUrl,
+            baseUrl + '?dates=' + espnDateOffset(-1),
+            baseUrl + '?dates=' + espnDateOffset(0),
+            baseUrl + '?dates=' + espnDateOffset(1),
+            baseUrl + '?dates=' + espnDateOffset(2)
+          ];
+          const results = await Promise.all(urls.map(u => fetchEspnLeague(league, u, hLabel).catch(() => [])));
+          const seen = new Set();
+          const merged = [];
+          results.forEach(arr => {
+            arr.forEach(m => {
+              if (!seen.has(m.id)) {
+                seen.add(m.id);
+                merged.push(m);
+              }
+            });
+          });
+          // Keep accurate count in feedHealth after deduping
+          const key = 'ESPN ' + hLabel;
+          if (state.feedHealth[key] && state.feedHealth[key].ok) {
+            state.feedHealth[key].count = merged.length;
+            state.feedHealth[key].msg = merged.length + ' live/upcoming';
+          }
+          return merged;
+        }
 
-        const [nba, nfl, nhl, mlb, epl, ucl, polyEsp, dotaLive, panda] = await Promise.all([
-          fetchEspnLeague('NBA', 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard' + dr),
-          fetchEspnLeague('NFL', 'https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard' + dr),
-          fetchEspnLeague('NHL', 'https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/scoreboard' + dr),
-          fetchEspnLeague('MLB', 'https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/scoreboard' + dr),
-          fetchEspnLeague('SOCCER', 'https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard' + dr),
-          fetchEspnLeague('SOCCER', 'https://site.api.espn.com/apis/site/v2/sports/soccer/uefa.champions/scoreboard' + dr),
+        const [nba, nfl, nhl, mlb, epl, ucl, riotLol, polyEsp, dotaLive, panda, eqSync] = await Promise.all([
+          fetchEspnMultiDay('NBA', 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard', 'NBA'),
+          fetchEspnMultiDay('NFL', 'https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard', 'NFL'),
+          fetchEspnMultiDay('NHL', 'https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/scoreboard', 'NHL'),
+          fetchEspnMultiDay('MLB', 'https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/scoreboard', 'MLB'),
+          fetchEspnMultiDay('SOCCER', 'https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard', 'EPL'),
+          fetchEspnMultiDay('SOCCER', 'https://site.api.espn.com/apis/site/v2/sports/soccer/uefa.champions/scoreboard', 'UCL'),
+          fetchRiotLolEsports(),
           fetchPolymarketEsports(),
           fetchOpenDotaLive(),
-          fetchPandaScore()
+          fetchPandaScore(),
+          window.EdgeOSEsportsQuant ? window.EdgeOSEsportsQuant.syncOpenDotaProRatingsAndHeroes(baseLookupGlicko) : Promise.resolve(null)
         ]);
+
+        if (eqSync) {
+          state.feedHealth['Auto-Glicko2 & Heroes'] = {
+            ok: eqSync.ok,
+            count: eqSync.trackedTeams,
+            msg: eqSync.trackedTeams + ' live-rated teams · ' + eqSync.heroCount + ' heroes'
+          };
+        }
 
         const rawLiveSports = [].concat(nba, nfl, nhl, mlb, epl, ucl);
         const espnConnected = Object.keys(state.feedHealth).some(k => k.startsWith('ESPN ') && state.feedHealth[k].ok === true);
-        const esportsApiConnected = ['OpenDota Live', 'Polymarket Esports', 'PandaScore API'].some(k => state.feedHealth[k] && state.feedHealth[k].ok === true);
+        const esportsApiConnected = ['Riot LoL Esports', 'OpenDota Live', 'Polymarket Esports', 'PandaScore API'].some(k => state.feedHealth[k] && state.feedHealth[k].ok === true);
         state.liveConnected = espnConnected || esportsApiConnected;
 
         const finishedSet = new Set();
@@ -1486,31 +2161,59 @@
           return new Date(a.startTime || 0) - new Date(b.startTime || 0);
         });
 
-        // For esports, merge live OpenDota/PandaScore/Polymarket + upcoming (not-yet-finished) MLBB M8 schedule (auto-hides 55m after start)
-        const liveEsports = mergeVerified([].concat(panda, dotaLive, polyEsp), VERIFIED_REAL_ESPORTS, true, 55);
+        // Route LoL matches from Riot Official + PandaScore + Polymarket into dedicated LoL tab
+        const externalLol = [].concat(
+          riotLol,
+          panda.filter(m => m.league === 'LOL').map(m => Object.assign({}, m, { category: 'lol', league: 'INTL' })),
+          polyEsp.filter(m => m.league === 'LOL').map(m => Object.assign({}, m, { category: 'lol', league: 'INTL' }))
+        );
+        const liveLol = mergeVerified(externalLol, VERIFIED_REAL_LOL, true, 150);
+        liveLol.sort(function(a, b) {
+          if (a.isLive !== b.isLive) return a.isLive ? -1 : 1;
+          return new Date(a.startTime || 0) - new Date(b.startTime || 0);
+        });
+
+        // Other Esports (MLBB, VALORANT, CS2, Dota 2)
+        const otherEsportsRaw = [].concat(
+          panda.filter(m => m.league !== 'LOL'),
+          dotaLive,
+          polyEsp.filter(m => m.league !== 'LOL')
+        );
+        const liveEsports = mergeVerified(otherEsportsRaw, VERIFIED_REAL_ESPORTS, true, 55);
         liveEsports.sort(function(a, b) {
           if (a.isLive !== b.isLive) return a.isLive ? -1 : 1;
           return new Date(a.startTime || 0) - new Date(b.startTime || 0);
         });
 
         state.sportsMatches = liveSports;
+        state.lolMatches = liveLol;
         state.esportsMatches = liveEsports;
         state.lastSync = new Date();
         state.loading = false;
         if (icon) icon.classList.remove('animate-spin');
+        checkAndDispatchAlerts();
         renderAll();
       }
 
       // =========================================================================
       // 7. RENDERING ENGINE
       // =========================================================================
-      function formatLocalTime(iso) {
-        if (!iso) return 'Time TBA';
+      function formatShortDate(iso) {
+        if (!iso) return 'Date TBA';
         try {
           const d = new Date(iso);
-          if (isNaN(d.getTime())) return 'Time TBA';
-          return d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-        } catch (e) { return 'Time TBA'; }
+          if (isNaN(d.getTime())) return 'Date TBA';
+          return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+        } catch (e) { return 'Date TBA'; }
+      }
+
+      function formatLocalTime(iso) {
+        if (!iso) return 'Date TBA';
+        try {
+          const d = new Date(iso);
+          if (isNaN(d.getTime())) return 'Date TBA';
+          return d.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+        } catch (e) { return 'Date TBA'; }
       }
 
       function esc(str) {
@@ -1519,34 +2222,41 @@
 
       function getActiveList(cat) {
         const manual = state.manualMatches.filter(m => m.category === cat);
-        const live = cat === 'sports' ? state.sportsMatches : state.esportsMatches;
+        const live = cat === 'sports' ? state.sportsMatches : (cat === 'lol' ? state.lolMatches : state.esportsMatches);
         return [].concat(manual, live);
       }
 
       function renderHeaderAndNav() {
         const isSports = state.tab === 'sports';
+        const isLol = state.tab === 'lol';
         const isEsports = state.tab === 'esports';
         const isPicks = state.tab === 'picks';
         const isFeeds = state.tab === 'feeds';
 
         const sTotal = getActiveList('sports').length;
+        const lTotal = getActiveList('lol').length;
         const eTotal = getActiveList('esports').length;
         document.getElementById('sportsCountBadge').textContent = sTotal;
+        document.getElementById('lolCountBadge').textContent = lTotal;
         document.getElementById('esportsCountBadge').textContent = eTotal;
 
-        // Top mode switcher
+        // Top 3-way mode switcher
         const sBtn = document.getElementById('switchSportsBtn');
+        const lBtn = document.getElementById('switchLolBtn');
         const eBtn = document.getElementById('switchEsportsBtn');
         const switcherWrap = document.getElementById('modeSwitcherWrap');
         switcherWrap.classList.toggle('hidden', isPicks || isFeeds);
 
+        const idleCls = 'm3-ripple py-2 px-2 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 text-gray-300 hover:text-white';
+        sBtn.className = isSports ? 'm3-ripple py-2 px-2 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 bg-emerald-500 text-black shadow-md' : idleCls;
+        lBtn.className = isLol ? 'm3-ripple py-2 px-2 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 bg-amber-400 text-black shadow-md' : idleCls;
+        eBtn.className = isEsports ? 'm3-ripple py-2 px-2 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 bg-cyan-400 text-black shadow-md' : idleCls;
+
         if (isSports) {
-          sBtn.className = 'm3-ripple py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 bg-emerald-500 text-black shadow-md';
-          eBtn.className = 'm3-ripple py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 text-gray-300 hover:text-white';
           document.getElementById('engineFormulaSub').textContent = 'Stern Diffusion + Skellam-Poisson + Power De-Vig';
+        } else if (isLol) {
+          document.getElementById('engineFormulaSub').textContent = 'Riot LoL API + Blue-Side (+3.2%) + Fearless Draft MC + Live Gold';
         } else if (isEsports) {
-          eBtn.className = 'm3-ripple py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 bg-cyan-400 text-black shadow-md';
-          sBtn.className = 'm3-ripple py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 text-gray-300 hover:text-white';
           document.getElementById('engineFormulaSub').textContent = 'Glicko-2 + 2,500-Sim Map-Pool Monte Carlo + Live Gold';
         }
 
@@ -1562,9 +2272,10 @@
         mBtn.textContent = state.ensembleMode === 'pure' ? 'Model: Pure Quant' : 'Model: Sharp Blend';
 
         // Feed status text
-        const liveNow = (isSports ? getActiveList('sports') : getActiveList('esports')).filter(m => m.isLive).length;
+        const activeCatList = isSports ? getActiveList('sports') : (isLol ? getActiveList('lol') : getActiveList('esports'));
+        const liveNow = activeCatList.filter(m => m.isLive).length;
         const syncStr = state.lastSync ? state.lastSync.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' }) : '';
-        const listLen = isSports ? sTotal : eTotal;
+        const listLen = activeCatList.length;
         const dot = document.getElementById('feedPulseDot');
         const nextTxt = state.refreshSec > 0 ? (' · next sync ' + state.countdownSec + 's') : ' · manual';
         if (state.liveConnected) {
@@ -1581,6 +2292,7 @@
         // Bottom nav styling
         const navs = [
           { id: 'Sports', active: isSports, color: 'text-emerald-400', pill: 'bg-emerald-500/20' },
+          { id: 'Lol', active: isLol, color: 'text-amber-400', pill: 'bg-amber-400/20' },
           { id: 'Esports', active: isEsports, color: 'text-cyan-400', pill: 'bg-cyan-500/20' },
           { id: 'Picks', active: isPicks, color: 'text-amber-300', pill: 'bg-amber-500/20' },
           { id: 'Feeds', active: isFeeds, color: 'text-white', pill: 'bg-white/15' }
@@ -1602,11 +2314,14 @@
       function renderFilterBar() {
         const bar = document.getElementById('filterBar');
         const isSports = state.tab === 'sports';
+        const isLol = state.tab === 'lol';
         const chips = isSports
           ? ['ALL', 'LIVE', 'NBA', 'NFL', 'NHL', 'MLB', 'SOCCER']
-          : ['ALL', 'LIVE', 'MLBB', 'VALORANT', 'CS2', 'LOL', 'DOTA2'];
-        const active = isSports ? state.sportsFilter : state.esportsFilter;
-        const activeCls = isSports ? 'bg-emerald-500 text-black font-black' : 'bg-cyan-400 text-black font-black';
+          : (isLol
+            ? ['ALL', 'LIVE', 'LCK', 'LPL', 'LEC', 'LCS', 'INTL', 'TIER-2']
+            : ['ALL', 'LIVE', 'MLBB', 'VALORANT', 'CS2', 'DOTA2']);
+        const active = isSports ? state.sportsFilter : (isLol ? state.lolFilter : state.esportsFilter);
+        const activeCls = isSports ? 'bg-emerald-500 text-black font-black' : (isLol ? 'bg-amber-400 text-black font-black' : 'bg-cyan-400 text-black font-black');
 
         bar.innerHTML = chips.map(c => {
           const on = c === active;
@@ -1618,8 +2333,9 @@
       function renderMatches() {
         const container = document.getElementById('matchesView');
         const isSports = state.tab === 'sports';
-        const all = getActiveList(isSports ? 'sports' : 'esports');
-        const filter = isSports ? state.sportsFilter : state.esportsFilter;
+        const isLol = state.tab === 'lol';
+        const all = getActiveList(state.tab);
+        const filter = isSports ? state.sportsFilter : (isLol ? state.lolFilter : state.esportsFilter);
 
         const filtered = all.filter(m => {
           if (filter === 'ALL') return true;
@@ -1645,12 +2361,14 @@
           return;
         }
 
-        const accentText = isSports ? 'text-emerald-300' : 'text-cyan-300';
-        const accentBg = isSports ? 'bg-emerald-500/12 border-emerald-500/30' : 'bg-cyan-500/12 border-cyan-500/30';
-        const barFill = isSports ? 'bg-emerald-400' : 'bg-cyan-400';
+        const accentText = isSports ? 'text-emerald-300' : (isLol ? 'text-amber-300' : 'text-cyan-300');
+        const accentBg = isSports ? 'bg-emerald-500/12 border-emerald-500/30' : (isLol ? 'bg-amber-400/12 border-amber-400/35' : 'bg-cyan-500/12 border-cyan-500/30');
+        const barFill = isSports ? 'bg-emerald-400' : (isLol ? 'bg-amber-400' : 'bg-cyan-400');
 
         container.innerHTML = filtered.map(m => {
-          const ev = isSports ? evaluateSportsMatch(m) : evaluateEsportsMatch(m);
+          const ev = isSports ? evaluateSportsMatch(m) : (isLol ? evaluateLolMatch(m) : evaluateEsportsMatch(m));
+          const lolLiveOn = Boolean(state.lolLiveOpen[m.id]);
+          const lolSt = state.lolLiveState[m.id] || { blueSide: 'none', mins: 0, goldK: 0, dragDiff: 0, towerDiff: 0, baron: 'none', soul: 'none' };
           const pctA = Math.round(ev.finalPA * 1000) / 10;
           const pctB = Math.round((1 - ev.finalPA - ev.drawP) * 1000) / 10;
           const pickPctStr = (ev.pickProb * 100).toFixed(1) + '%';
@@ -1675,10 +2393,11 @@
             '<article class="card-surface rounded-3xl p-3.5 space-y-3">' +
               // Top meta row
               '<div class="flex items-center justify-between gap-2 text-[11px]">' +
-                '<div class="flex items-center gap-1.5 min-w-0">' +
+                '<div class="flex items-center flex-wrap gap-1.5 min-w-0">' +
                   (m.isLive
                     ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/35 font-black text-[10px]"><span class="w-1.5 h-1.5 rounded-full bg-rose-400 live-dot"></span>LIVE</span>'
-                    : '<span class="px-2 py-0.5 rounded-full bg-white/10 text-gray-300 font-bold text-[10px]">' + esc(formatLocalTime(m.startTime)) + '</span>') +
+                    : '') +
+                  '<span class="px-2 py-0.5 rounded-full bg-white/10 text-gray-200 font-bold text-[10px] font-mono-num">' + esc(formatLocalTime(m.startTime)) + '</span>' +
                   '<span class="font-extrabold ' + accentText + '">' + esc(m.league) + '</span>' +
                   '<span class="text-gray-500 truncate">' + esc(m.source) + '</span>' +
                 '</div>' +
@@ -1731,10 +2450,18 @@
 
               // Action Row
               '<div class="flex items-center justify-between gap-2">' +
-                '<button type="button" data-toggle-math="' + esc(m.id) + '" class="m3-ripple text-[11px] font-bold text-gray-300 hover:text-white px-2.5 py-1.5 rounded-xl bg-white/5">' +
-                  (isExpanded ? 'Hide Quant Math' : 'Show Quant Math') +
-                '</button>' +
-                '<div class="flex items-center gap-1.5">' +
+                '<div class="flex items-center gap-1.5 flex-wrap">' +
+                  '<button type="button" data-toggle-math="' + esc(m.id) + '" class="m3-ripple text-[11px] font-bold text-gray-300 hover:text-white px-2.5 py-1.5 rounded-xl bg-white/5">' +
+                    (isExpanded ? 'Hide Math' : 'Quant Math') +
+                  '</button>' +
+                  ((isLol || m.league === 'DOTA2' || m.league === 'MLBB') ? (
+                    '<button type="button" data-toggle-draft="' + esc(m.id) + '" class="m3-ripple text-[11px] font-extrabold text-cyan-300 px-2.5 py-1.5 rounded-xl bg-cyan-500/15 border border-cyan-400/35">' +
+                      (state.draftOpen[m.id] ? 'Close Draft' : (ev.draftInfo && (ev.draftInfo.countA || ev.draftInfo.countB) ? ('5v5 Draft (' + (ev.draftInfo.edgePct >= 0 ? '+' : '') + ev.draftInfo.edgePct.toFixed(1) + '%)') : '5v5 Draft')) +
+                    '</button>'
+                  ) : '') +
+                  (isLol ? '<button type="button" data-toggle-lol-live="' + esc(m.id) + '" class="m3-ripple text-[11px] font-extrabold text-amber-300 px-2.5 py-1.5 rounded-xl bg-amber-400/15 border border-amber-400/30">' + (lolLiveOn ? 'Close Live' : (lolSt.auto ? 'Auto Live ✓' : 'Live Gold')) + '</button>' : '') +
+                '</div>' +
+                '<div class="flex items-center gap-1.5 shrink-0">' +
                   (m.isManual ? '<button type="button" data-del-manual="' + esc(m.id) + '" class="m3-ripple px-2.5 py-1.5 rounded-xl bg-rose-500/15 text-rose-300 text-[11px] font-bold">Remove</button>' : '') +
                   '<button type="button" data-track-pick="' + esc(m.id) + '" class="m3-ripple px-3.5 py-1.5 rounded-xl text-xs font-black ' +
                     (isTracked ? 'bg-amber-400/20 text-amber-300 border border-amber-400/40' : 'bg-white text-black') + '">' +
@@ -1742,6 +2469,64 @@
                   '</button>' +
                 '</div>' +
               '</div>' +
+
+              // Interactive 5v5 Draft Pick/Ban Scorer Panel (Dota 2 Live Auto-Draft, LoL, MLBB)
+              ((isLol || m.league === 'DOTA2' || m.league === 'MLBB') && state.draftOpen[m.id] && window.EdgeOSEsportsQuant ? (function() {
+                const dGame = isLol ? 'LOL' : m.league;
+                const dObj = window.EdgeOSEsportsQuant.getMatchDraft(m.id);
+                const pool = window.EdgeOSEsportsQuant.getDraftPool(dGame);
+                const dEval = window.EdgeOSEsportsQuant.evaluateDraft(dGame, dObj.teamA, dObj.teamB);
+                const optsHtml = '<option value="">+ Add ' + (dGame === 'LOL' ? 'Champion' : 'Hero') + '</option>' +
+                  pool.map(function(h) {
+                    return '<option value="' + esc(h.id) + '">' + esc(h.name) + ' (' + (h.wr * 100).toFixed(1) + '% · ' + esc(h.role) + ')</option>';
+                  }).join('');
+                function chips(arr, side) {
+                  if (!arr.length) return '<span class="text-[10px] text-gray-500">No picks yet</span>';
+                  return arr.map(function(id, idx) {
+                    const h = window.EdgeOSEsportsQuant.lookupHeroEntry(dGame, id);
+                    const lbl = h ? h.name : id;
+                    return '<button type="button" data-draft-remove="' + esc(m.id) + '" data-side="' + side + '" data-idx="' + idx + '" class="px-2 py-0.5 rounded-lg bg-white/10 hover:bg-rose-500/30 text-[10px] font-bold text-white">' + esc(lbl) + ' &times;</button>';
+                  }).join(' ');
+                }
+                return (
+                  '<div class="rounded-2xl bg-black/80 border border-cyan-400/35 p-3 space-y-2.5 text-[11px]">' +
+                    '<div class="flex items-center justify-between gap-2">' +
+                      '<div class="font-black text-cyan-300">' + esc(dGame) + ' 5v5 Draft Analyzer ' + (dObj.auto ? '<span class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 ml-1">AUTO LIVE</span>' : '') + '</div>' +
+                      '<button type="button" data-draft-clear="' + esc(m.id) + '" class="text-[10px] font-bold text-rose-300">Clear</button>' +
+                    '</div>' +
+                    (dEval.summary ? '<div class="text-[11px] font-mono-num font-bold text-emerald-300">' + esc(dEval.summary) + '</div>' : '<div class="text-[10px] text-gray-400">Pick heroes below to score live patch WR + CC/role synergy + late scaling.</div>') +
+                    '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">' +
+                      '<div class="space-y-1.5">' +
+                        '<div class="text-[10px] font-extrabold text-gray-300 truncate">' + esc(m.teamA) + ' (' + dObj.teamA.length + '/5)</div>' +
+                        '<div class="flex flex-wrap gap-1">' + chips(dObj.teamA, 'A') + '</div>' +
+                        (dObj.teamA.length < 5 ? '<select data-draft-add="' + esc(m.id) + '" data-side="A" class="w-full bg-[#0B0F17] border border-white/15 rounded-lg px-2 py-1.5 text-[11px] text-white">' + optsHtml + '</select>' : '') +
+                      '</div>' +
+                      '<div class="space-y-1.5">' +
+                        '<div class="text-[10px] font-extrabold text-gray-300 truncate">' + esc(m.teamB) + ' (' + dObj.teamB.length + '/5)</div>' +
+                        '<div class="flex flex-wrap gap-1">' + chips(dObj.teamB, 'B') + '</div>' +
+                        (dObj.teamB.length < 5 ? '<select data-draft-add="' + esc(m.id) + '" data-side="B" class="w-full bg-[#0B0F17] border border-white/15 rounded-lg px-2 py-1.5 text-[11px] text-white">' + optsHtml + '</select>' : '') +
+                      '</div>' +
+                    '</div>' +
+                  '</div>'
+                );
+              })() : '') +
+
+              // LoL Live Draft / Gold / Objectives Interactive Panel
+              (isLol && lolLiveOn ? (
+                '<div class="rounded-2xl bg-black/80 border border-amber-400/30 p-3 space-y-2 text-[11px]">' +
+                  '<div class="font-black text-amber-300">LoL Live State &amp; Blue-Side Calibration</div>' +
+                  '<div class="grid grid-cols-3 gap-1.5">' +
+                    '<button type="button" data-lol-blue="' + esc(m.id) + '" data-val="A" class="py-1.5 rounded-lg font-bold ' + (lolSt.blueSide === 'A' ? 'bg-blue-500 text-white' : 'bg-white/5 text-gray-300') + '">Blue: ' + esc(m.teamA.slice(0, 10)) + '</button>' +
+                    '<button type="button" data-lol-blue="' + esc(m.id) + '" data-val="none" class="py-1.5 rounded-lg font-bold ' + (lolSt.blueSide === 'none' ? 'bg-white text-black' : 'bg-white/5 text-gray-300') + '">Neutral</button>' +
+                    '<button type="button" data-lol-blue="' + esc(m.id) + '" data-val="B" class="py-1.5 rounded-lg font-bold ' + (lolSt.blueSide === 'B' ? 'bg-blue-500 text-white' : 'bg-white/5 text-gray-300') + '">Blue: ' + esc(m.teamB.slice(0, 10)) + '</button>' +
+                  '</div>' +
+                  '<div class="grid grid-cols-3 gap-2">' +
+                    '<label class="block"><span class="text-gray-400">Game Min</span><input type="number" min="0" max="60" value="' + (lolSt.mins || 0) + '" data-lol-field="mins" data-lol-id="' + esc(m.id) + '" class="mt-0.5 w-full bg-[#0B0F17] border border-white/15 rounded-lg px-2 py-1 text-white font-mono-num" /></label>' +
+                    '<label class="block"><span class="text-gray-400">Gold Lead (k)</span><input type="number" step="0.5" value="' + (lolSt.goldK || 0) + '" data-lol-field="goldK" data-lol-id="' + esc(m.id) + '" class="mt-0.5 w-full bg-[#0B0F17] border border-white/15 rounded-lg px-2 py-1 text-white font-mono-num" /></label>' +
+                    '<label class="block"><span class="text-gray-400">&Delta; Dragons</span><input type="number" min="-4" max="4" value="' + (lolSt.dragDiff || 0) + '" data-lol-field="dragDiff" data-lol-id="' + esc(m.id) + '" class="mt-0.5 w-full bg-[#0B0F17] border border-white/15 rounded-lg px-2 py-1 text-white font-mono-num" /></label>' +
+                  '</div>' +
+                '</div>'
+              ) : '') +
 
               // Expandable Quant Math Breakdown
               (isExpanded ? (
@@ -1764,29 +2549,80 @@
         const losses = graded.filter(p => p.result === 'LOSS').length;
         const openCount = picks.filter(p => p.result === 'OPEN').length;
 
-        document.getElementById('kpiRecord').textContent = wins + 'W - ' + losses + 'L';
-        document.getElementById('kpiWinRate').textContent = graded.length ? ((wins / graded.length) * 100).toFixed(1) + '% win rate' : 'No graded picks';
+        const winPctStr = graded.length ? ((wins / graded.length) * 100).toFixed(1) + '%' : '0%';
+        document.getElementById('kpiRecord').textContent = wins + 'W - ' + losses + 'L · ' + winPctStr;
+        document.getElementById('kpiWinRate').textContent = graded.length ? (graded.length + ' graded tickets') : 'Grade when final';
         document.getElementById('kpiOpen').textContent = openCount;
 
-        // Real Brier Score & ROI
+        // Real Model vs Market Brier Score, Paper Bankroll P&L, and Closing Line Value (CLV)
+        const baseBr = Number(state.bankroll) || 1000;
+        let paperNet = 0, totalStaked = 0, profitU = 0;
+        let brierSum = 0, mktBrierSum = 0, mktBrierCount = 0;
+        let clvSum = 0, clvCount = 0;
+
+        picks.forEach(p => {
+          if (p.marketProb && p.closingProb) {
+            clvSum += (p.closingProb - p.marketProb) * 100;
+            clvCount++;
+          }
+        });
+
+        graded.forEach(p => {
+          const y = p.result === 'WIN' ? 1 : 0;
+          brierSum += Math.pow(p.predProb - y, 2);
+          if (p.marketProb) {
+            mktBrierSum += Math.pow(p.marketProb - y, 2);
+            mktBrierCount++;
+          }
+          const odds = p.marketProb ? (1 / p.marketProb) : 1.91;
+          const stakeAmt = p.paperStake || Math.max(10, Math.round(baseBr * 0.01));
+          totalStaked += stakeAmt;
+          paperNet += y === 1 ? stakeAmt * (odds - 1) : -stakeAmt;
+          profitU += y === 1 ? (odds - 1) : -1;
+        });
+
+        const curPaperBr = baseBr + paperNet;
+        const brEl = document.getElementById('kpiPaperBankroll');
+        brEl.textContent = '$' + Math.round(curPaperBr).toLocaleString();
+        brEl.className = 'text-lg font-black font-mono-num mt-0.5 ' + (paperNet >= 0 ? 'text-emerald-400' : 'text-rose-400');
+
+        const avgClv = clvCount ? (clvSum / clvCount) : null;
+        const clvTxt = avgClv !== null ? ((avgClv >= 0 ? '+' : '') + avgClv.toFixed(1) + '%') : '—';
+
         if (graded.length) {
-          let brierSum = 0, profitU = 0;
-          graded.forEach(p => {
-            const y = p.result === 'WIN' ? 1 : 0;
-            brierSum += Math.pow(p.predProb - y, 2);
-            const odds = p.marketProb ? (1 / p.marketProb) : 1.91;
-            profitU += y === 1 ? (odds - 1) : -1;
-          });
           const brier = brierSum / graded.length;
-          const roi = (profitU / graded.length) * 100;
+          const mktBrier = mktBrierCount ? (mktBrierSum / mktBrierCount) : null;
+          const roi = totalStaked > 0 ? (paperNet / totalStaked) * 100 : 0;
           document.getElementById('kpiBrier').textContent = brier.toFixed(3);
+          document.getElementById('kpiMarketBrier').textContent = mktBrier !== null
+            ? ('Market: ' + mktBrier.toFixed(3) + (brier < mktBrier ? ' (YOU WIN)' : ' (MKT WINS)'))
+            : 'Add market % to compare';
           document.getElementById('kpiRoi').textContent = (roi >= 0 ? '+' : '') + roi.toFixed(1) + '%';
           document.getElementById('kpiRoi').className = 'text-lg font-black font-mono-num mt-0.5 ' + (roi >= 0 ? 'text-emerald-400' : 'text-rose-400');
-          document.getElementById('kpiUnits').textContent = (profitU >= 0 ? '+' : '') + profitU.toFixed(2) + 'u net';
+          document.getElementById('kpiClv').textContent = 'CLV: ' + clvTxt + ' · ' + (profitU >= 0 ? '+' : '') + profitU.toFixed(2) + 'u';
+
+          // Honest Edge Readiness Verdict Gate
+          const pill = document.getElementById('edgeVerdictPill');
+          const sub = document.getElementById('edgeVerdictSub');
+          if (graded.length < 50) {
+            pill.textContent = 'SAMPLE ' + graded.length + '/50';
+            pill.className = 'px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-400/20 text-amber-300 border border-amber-400/30 shrink-0';
+            sub.textContent = 'Keep paper-trading (' + (50 - graded.length) + ' more graded picks needed before trusting results with real money).';
+          } else if (mktBrier !== null && brier < mktBrier && (avgClv === null || avgClv > 0)) {
+            pill.textContent = 'BEATING MARKET';
+            pill.className = 'px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500 text-black shrink-0';
+            sub.textContent = 'Model Brier (' + brier.toFixed(3) + ') beats Market (' + mktBrier.toFixed(3) + ') across ' + graded.length + ' picks. Real edge signal!';
+          } else {
+            pill.textContent = 'TRAILING MARKET';
+            pill.className = 'px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500/20 text-rose-300 border border-rose-500/40 shrink-0';
+            sub.textContent = 'Do NOT bet real money yet — calibrate ratings/draft weights until Model Brier beats Market Brier with positive CLV.';
+          }
         } else {
           document.getElementById('kpiBrier').textContent = '—';
+          document.getElementById('kpiMarketBrier').textContent = 'Market: — (lower wins)';
           document.getElementById('kpiRoi').textContent = '0.0%';
-          document.getElementById('kpiUnits').textContent = '0.00u net';
+          document.getElementById('kpiRoi').className = 'text-lg font-black text-emerald-400 font-mono-num mt-0.5';
+          document.getElementById('kpiClv').textContent = 'CLV: ' + clvTxt + ' · 0.00u';
         }
 
         // Filter buttons
@@ -1804,7 +2640,7 @@
 
         const listEl = document.getElementById('picksList');
         if (!visible.length) {
-          listEl.innerHTML = '<div class="card-surface rounded-3xl p-6 text-center text-xs text-gray-400">No tracked picks yet. Tap <strong>Track Pick</strong> on any live Sports or Esports match to log and measure your real Brier accuracy.</div>';
+          listEl.innerHTML = '<div class="card-surface rounded-3xl p-6 text-center text-xs text-gray-400">No tracked paper tickets yet. Tap <strong>Track Pick</strong> on any Sports, LoL, or Esports match to log model vs market odds and measure real CLV &amp; Brier accuracy.</div>';
           return;
         }
 
@@ -1813,22 +2649,35 @@
             ? '<span class="px-2 py-0.5 rounded-full bg-emerald-500 text-black text-[10px] font-black">REAL WIN</span>'
             : (p.result === 'LOSS'
               ? '<span class="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black">REAL LOSS</span>'
-              : '<span class="px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 text-[10px] font-black">OPEN</span>');
+              : '<span class="px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 text-[10px] font-black">PAPER OPEN</span>');
+          const clv = (p.marketProb && p.closingProb) ? ((p.closingProb - p.marketProb) * 100) : null;
+          const clvBadge = clv !== null
+            ? ('<span class="px-1.5 py-0.5 rounded text-[10px] font-mono-num font-bold ' + (clv >= 0 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300') + '">CLV ' + (clv >= 0 ? '+' : '') + clv.toFixed(1) + '%</span>')
+            : '';
 
           return (
             '<div class="card-surface rounded-2xl p-3.5 space-y-2.5">' +
               '<div class="flex items-center justify-between gap-2">' +
-                '<div class="text-[11px] font-bold text-gray-400">' + esc(p.league) + ' &bull; ' + esc(p.matchup) + '</div>' +
-                pill +
+                '<div class="text-[11px] font-bold text-gray-400 truncate">' + esc(p.league) + ' &bull; ' + esc(p.matchup) + '</div>' +
+                '<div class="flex items-center gap-1.5 shrink-0">' + clvBadge + pill + '</div>' +
               '</div>' +
               '<div class="flex items-center justify-between gap-2">' +
-                '<div class="text-sm font-black text-white">' + esc(p.pickTeam) + ' TO WIN</div>' +
-                '<div class="text-xs font-mono-num text-emerald-300 font-bold">' + (p.predProb * 100).toFixed(1) + '% model</div>' +
+                '<div>' +
+                  '<div class="text-sm font-black text-white">' + esc(p.pickTeam) + ' TO WIN</div>' +
+                  '<div class="text-[10px] text-gray-400 font-mono-num">Paper Stake: $' + (p.paperStake || 10) + (p.marketProb ? (' · Open Mkt: ' + (p.marketProb * 100).toFixed(1) + '%') : '') + (p.closingProb ? (' → Close: ' + (p.closingProb * 100).toFixed(1) + '%') : '') + '</div>' +
+                '</div>' +
+                '<div class="text-xs font-mono-num text-emerald-300 font-bold shrink-0">' + (p.predProb * 100).toFixed(1) + '% model</div>' +
               '</div>' +
               (p.result === 'OPEN' ? (
-                '<div class="grid grid-cols-2 gap-2 pt-1">' +
-                  '<button type="button" data-grade-id="' + esc(p.id) + '" data-grade="WIN" class="m3-ripple py-2 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-black">Mark Real WIN</button>' +
-                  '<button type="button" data-grade-id="' + esc(p.id) + '" data-grade="LOSS" class="m3-ripple py-2 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-300 text-xs font-black">Mark Real LOSS</button>' +
+                '<div class="space-y-2 pt-1">' +
+                  '<div class="grid grid-cols-2 gap-2 text-[10px]">' +
+                    '<label class="block"><span class="text-gray-400">Open Market %</span><input type="number" min="1" max="99" step="0.5" placeholder="e.g. 52" value="' + (p.marketProb ? (p.marketProb * 100).toFixed(1) : '') + '" data-pick-open-mkt="' + esc(p.id) + '" class="mt-0.5 w-full bg-black border border-white/15 rounded-lg px-2 py-1 text-white font-mono-num" /></label>' +
+                    '<label class="block"><span class="text-gray-400">Closing Market % (CLV)</span><input type="number" min="1" max="99" step="0.5" placeholder="e.g. 58" value="' + (p.closingProb ? (p.closingProb * 100).toFixed(1) : '') + '" data-pick-close-mkt="' + esc(p.id) + '" class="mt-0.5 w-full bg-black border border-white/15 rounded-lg px-2 py-1 text-white font-mono-num" /></label>' +
+                  '</div>' +
+                  '<div class="grid grid-cols-2 gap-2">' +
+                    '<button type="button" data-grade-id="' + esc(p.id) + '" data-grade="WIN" class="m3-ripple py-2 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-black">Mark Real WIN</button>' +
+                    '<button type="button" data-grade-id="' + esc(p.id) + '" data-grade="LOSS" class="m3-ripple py-2 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-300 text-xs font-black">Mark Real LOSS</button>' +
+                  '</div>' +
                 '</div>'
               ) : '') +
             '</div>'
@@ -1857,6 +2706,7 @@
         document.getElementById('oddsKeyInput').value = state.oddsKey;
         document.getElementById('bankrollInput').value = state.bankroll;
         document.getElementById('refreshSelect').value = String(state.refreshSec);
+        updateNotifUI();
       }
 
 
@@ -1872,6 +2722,11 @@
               id: g.id, league: g.league, teamA: g.teamA, teamB: g.teamB,
               recordA: g.recordA || '', recordB: g.recordB || '',
               scoreA: 0, scoreB: 0, remainFrac: 1.0, rawMarketA: null, rawMarketB: null
+            });
+          } else if (g.category === 'lol') {
+            ev = evaluateLolMatch({
+              id: g.id, league: g.league, teamA: g.teamA, teamB: g.teamB,
+              seriesA: 0, seriesB: 0, bo: g.bo || 5, isLive: false, rawMarketA: null, rawMarketB: null
             });
           } else {
             ev = evaluateEsportsMatch({
@@ -1903,18 +2758,18 @@
 
       function renderAccuracyBanner() {
         const banner = document.getElementById('modelAccuracyBanner');
-        const show = state.tab === 'sports' || state.tab === 'esports';
+        const show = state.tab === 'sports' || state.tab === 'lol' || state.tab === 'esports';
         banner.classList.toggle('hidden', !show);
         if (!show) return;
         const bt = computeVerifiedBacktest(state.tab);
         document.getElementById('bannerWinPct').textContent = bt.total ? bt.winPct.toFixed(1) + '%' : '--%';
         document.getElementById('bannerRecordPill').textContent = bt.hits + 'W - ' + bt.losses + 'L';
         document.getElementById('bannerSubText').textContent =
-          'Proven on ' + bt.total + ' real finished ' + (state.tab === 'sports' ? 'NBA' : 'MLBB M8') + ' games · Brier: ' + bt.brier.toFixed(3);
+          'Proven on ' + bt.total + ' real finished ' + (state.tab === 'sports' ? 'NBA' : (state.tab === 'lol' ? 'LoL Worlds' : 'MLBB M8')) + ' games · Brier: ' + bt.brier.toFixed(3);
       }
 
       function openProofLogModal() {
-        const cat = (state.tab === 'esports') ? 'esports' : (state.tab === 'sports' ? 'sports' : null);
+        const cat = (state.tab === 'esports' || state.tab === 'lol' || state.tab === 'sports') ? state.tab : null;
         const bt = computeVerifiedBacktest(cat);
         document.getElementById('proofWinRate').textContent = bt.total ? bt.winPct.toFixed(1) + '%' : '--%';
         document.getElementById('proofRecord').textContent = bt.hits + 'W - ' + bt.losses + 'L';
@@ -1945,7 +2800,7 @@
       function renderAll() {
         renderHeaderAndNav();
         renderAccuracyBanner();
-        if (state.tab === 'sports' || state.tab === 'esports') {
+        if (state.tab === 'sports' || state.tab === 'lol' || state.tab === 'esports') {
           renderFilterBar();
           renderMatches();
         } else if (state.tab === 'picks') {
@@ -1974,9 +2829,10 @@
             if (state.countdownSec <= 0) {
               state.countdownSec = state.refreshSec;
               syncAllRealFeeds();
-            } else if (state.liveConnected && (state.tab === 'sports' || state.tab === 'esports')) {
-              const liveNow = (state.tab === 'sports' ? getActiveList('sports') : getActiveList('esports')).filter(m => m.isLive).length;
-              const listLen = (state.tab === 'sports' ? getActiveList('sports') : getActiveList('esports')).length;
+            } else if (state.liveConnected && (state.tab === 'sports' || state.tab === 'lol' || state.tab === 'esports')) {
+              const curL = getActiveList(state.tab);
+              const liveNow = curL.filter(m => m.isLive).length;
+              const listLen = curL.length;
               document.getElementById('feedStatusText').textContent = liveNow + ' LIVE · ' + listLen + ' live-synced · next sync ' + state.countdownSec + 's';
             }
           }, 1000);
@@ -1992,8 +2848,10 @@
       }
 
       document.getElementById('switchSportsBtn').addEventListener('click', () => switchTab('sports'));
+      document.getElementById('switchLolBtn').addEventListener('click', () => switchTab('lol'));
       document.getElementById('switchEsportsBtn').addEventListener('click', () => switchTab('esports'));
       document.getElementById('navSports').addEventListener('click', () => switchTab('sports'));
+      document.getElementById('navLol').addEventListener('click', () => switchTab('lol'));
       document.getElementById('navEsports').addEventListener('click', () => switchTab('esports'));
       document.getElementById('navPicks').addEventListener('click', () => switchTab('picks'));
       document.getElementById('navFeeds').addEventListener('click', () => switchTab('feeds'));
@@ -2001,10 +2859,39 @@
       document.getElementById('refreshBtn').addEventListener('click', syncAllRealFeeds);
       document.getElementById('retestFeedsBtn').addEventListener('click', syncAllRealFeeds);
       document.getElementById('installAppBtn').addEventListener('click', handleInstallOrDownload);
+      document.getElementById('alertsBtn').addEventListener('click', function() {
+        state.tab = 'feeds';
+        renderAll();
+        updateNotifUI();
+      });
+      document.getElementById('enableNotifBtn').addEventListener('click', togglePushNotifications);
+      document.getElementById('testNotifBtn').addEventListener('click', function() {
+        const ok = sendPushAlert('EdgeOS Test Alert', 'Push notifications are working for live picks & scores!', null);
+        showToast(ok ? 'Test notification sent!' : 'Tap Enable Alerts first');
+      });
+      const bgScanBtnEl = document.getElementById('runBgScanBtn');
+      if (bgScanBtnEl) {
+        bgScanBtnEl.addEventListener('click', function() {
+          syncNativeAlertConfig();
+          if (hasAndroidNotifBridge() && typeof window.EdgeOSAndroid.triggerBackgroundScanNow === 'function') {
+            window.EdgeOSAndroid.triggerBackgroundScanNow();
+            showToast('Background quant scan queued — alerts will appear if edges are found');
+          }
+        });
+      }
+      [['alertConfToggle', 'conf'], ['alertScoreToggle', 'score'], ['alertEdgeToggle', 'edge'], ['alertStartToggle', 'start']].forEach(function(pair) {
+        document.getElementById(pair[0]).addEventListener('change', function(e) {
+          state.notifPrefs[pair[1]] = e.target.checked;
+          writeStore('edgeos_notif_prefs', state.notifPrefs);
+          syncNativeAlertConfig();
+          showToast('Alert preference saved');
+        });
+      });
 
       document.getElementById('modelModeBtn').addEventListener('click', function() {
         state.ensembleMode = state.ensembleMode === 'pure' ? 'sharp' : 'pure';
         writeStore('edgeos_ensemble_mode', state.ensembleMode);
+        syncNativeAlertConfig();
         showToast(state.ensembleMode === 'pure' ? 'Pure Quant Mode (0% market echo)' : 'Sharp Blend Mode (65% Quant / 35% De-Vigged Market)');
         renderAll();
       });
@@ -2014,6 +2901,7 @@
         if (!btn) return;
         const val = btn.getAttribute('data-filter');
         if (state.tab === 'sports') state.sportsFilter = val;
+        else if (state.tab === 'lol') state.lolFilter = val;
         else state.esportsFilter = val;
         renderFilterBar();
         renderMatches();
@@ -2033,6 +2921,53 @@
           return;
         }
 
+        const draftBtn = e.target.closest('[data-toggle-draft]');
+        if (draftBtn) {
+          const id = draftBtn.getAttribute('data-toggle-draft');
+          state.draftOpen[id] = !state.draftOpen[id];
+          renderMatches();
+          return;
+        }
+
+        const draftClearBtn = e.target.closest('[data-draft-clear]');
+        if (draftClearBtn && window.EdgeOSEsportsQuant) {
+          const id = draftClearBtn.getAttribute('data-draft-clear');
+          window.EdgeOSEsportsQuant.clearMatchDraft(id);
+          renderMatches();
+          return;
+        }
+
+        const draftRmBtn = e.target.closest('[data-draft-remove]');
+        if (draftRmBtn && window.EdgeOSEsportsQuant) {
+          const id = draftRmBtn.getAttribute('data-draft-remove');
+          const side = draftRmBtn.getAttribute('data-side');
+          const idx = Number(draftRmBtn.getAttribute('data-idx'));
+          const cur = window.EdgeOSEsportsQuant.getMatchDraft(id);
+          const a = cur.teamA.slice(), b = cur.teamB.slice();
+          if (side === 'A') a.splice(idx, 1); else b.splice(idx, 1);
+          window.EdgeOSEsportsQuant.setMatchDraft(id, a, b, false);
+          renderMatches();
+          return;
+        }
+
+        const lolLiveBtn = e.target.closest('[data-toggle-lol-live]');
+        if (lolLiveBtn) {
+          const id = lolLiveBtn.getAttribute('data-toggle-lol-live');
+          state.lolLiveOpen[id] = !state.lolLiveOpen[id];
+          renderMatches();
+          return;
+        }
+
+        const blueBtn = e.target.closest('[data-lol-blue]');
+        if (blueBtn) {
+          const id = blueBtn.getAttribute('data-lol-blue');
+          const val = blueBtn.getAttribute('data-val');
+          if (!state.lolLiveState[id]) state.lolLiveState[id] = { blueSide: 'none', mins: 0, goldK: 0, dragDiff: 0, towerDiff: 0, baron: 'none', soul: 'none' };
+          state.lolLiveState[id].blueSide = val;
+          renderMatches();
+          return;
+        }
+
         const delBtn = e.target.closest('[data-del-manual]');
         if (delBtn) {
           const id = delBtn.getAttribute('data-del-manual');
@@ -2046,13 +2981,15 @@
         if (trackBtn) {
           const id = trackBtn.getAttribute('data-track-pick');
           const isSports = state.tab === 'sports';
-          const m = getActiveList(isSports ? 'sports' : 'esports').find(x => x.id === id);
+          const isLol = state.tab === 'lol';
+          const m = getActiveList(state.tab).find(x => x.id === id);
           if (!m) return;
           if (state.picks.some(p => p.matchId === id && p.result === 'OPEN')) {
             showToast('Already tracked in My Picks');
             return;
           }
-          const ev = isSports ? evaluateSportsMatch(m) : evaluateEsportsMatch(m);
+          const ev = isSports ? evaluateSportsMatch(m) : (isLol ? evaluateLolMatch(m) : evaluateEsportsMatch(m));
+          const paperStake = ev.stake && ev.stake > 0 ? ev.stake : Math.max(10, Math.round((Number(state.bankroll) || 1000) * 0.01));
           state.picks.unshift({
             id: 'pick_' + Date.now(),
             matchId: m.id,
@@ -2061,13 +2998,40 @@
             pickTeam: ev.pickTeam,
             predProb: ev.pickProb,
             marketProb: ev.marketPickProb,
+            closingProb: null,
+            paperStake: paperStake,
             result: 'OPEN',
             createdAt: new Date().toISOString()
           });
           writeStore('edgeos_picks_v1', state.picks);
-          showToast('Tracked: ' + ev.pickTeam + ' TO WIN');
+          showToast('Paper ticket logged: ' + ev.pickTeam + ' ($' + paperStake + ')');
           renderAll();
         }
+      });
+
+      document.getElementById('matchesView').addEventListener('change', function(e) {
+        const draftSel = e.target.closest('[data-draft-add]');
+        if (draftSel && window.EdgeOSEsportsQuant) {
+          const id = draftSel.getAttribute('data-draft-add');
+          const side = draftSel.getAttribute('data-side');
+          const heroId = draftSel.value;
+          if (!heroId) return;
+          const cur = window.EdgeOSEsportsQuant.getMatchDraft(id);
+          const a = cur.teamA.slice(), b = cur.teamB.slice();
+          if (side === 'A' && a.length < 5 && !a.includes(heroId)) a.push(heroId);
+          if (side === 'B' && b.length < 5 && !b.includes(heroId)) b.push(heroId);
+          window.EdgeOSEsportsQuant.setMatchDraft(id, a, b, false);
+          renderMatches();
+          return;
+        }
+        const inp = e.target.closest('[data-lol-field]');
+        if (!inp) return;
+        const id = inp.getAttribute('data-lol-id');
+        const field = inp.getAttribute('data-lol-field');
+        if (!state.lolLiveState[id]) state.lolLiveState[id] = { blueSide: 'none', mins: 0, goldK: 0, dragDiff: 0, towerDiff: 0, baron: 'none', soul: 'none' };
+        state.lolLiveState[id].auto = false;
+        state.lolLiveState[id][field] = Number(inp.value) || 0;
+        renderMatches();
       });
 
       // Picks grading & filtering
@@ -2077,7 +3041,7 @@
       document.getElementById('clearPicksBtn').addEventListener('click', function() {
         state.picks = [];
         writeStore('edgeos_picks_v1', []);
-        showToast('Pick log reset to 0W - 0L');
+        showToast('Paper pick log reset to 0W - 0L');
         renderAll();
       });
 
@@ -2094,16 +3058,45 @@
         renderAll();
       });
 
+      document.getElementById('picksList').addEventListener('change', function(e) {
+        const openInp = e.target.closest('[data-pick-open-mkt]');
+        if (openInp) {
+          const pid = openInp.getAttribute('data-pick-open-mkt');
+          const p = state.picks.find(x => x.id === pid);
+          const v = Number(openInp.value);
+          if (p && v >= 1 && v <= 99) {
+            p.marketProb = v / 100;
+            writeStore('edgeos_picks_v1', state.picks);
+            renderPicks();
+          }
+          return;
+        }
+        const closeInp = e.target.closest('[data-pick-close-mkt]');
+        if (closeInp) {
+          const pid = closeInp.getAttribute('data-pick-close-mkt');
+          const p = state.picks.find(x => x.id === pid);
+          const v = Number(closeInp.value);
+          if (p && v >= 1 && v <= 99) {
+            p.closingProb = v / 100;
+            writeStore('edgeos_picks_v1', state.picks);
+            showToast('Closing line logged — CLV updated');
+            renderPicks();
+          }
+        }
+      });
+
       // API Keys & Settings
       document.getElementById('savePandaKeyBtn').addEventListener('click', function() {
         state.pandaKey = document.getElementById('pandaKeyInput').value.trim();
         writeStore('edgeos_panda_key', state.pandaKey);
+        syncNativeAlertConfig();
         showToast(state.pandaKey ? 'PandaScore token saved — syncing...' : 'PandaScore token cleared');
         syncAllRealFeeds();
       });
       document.getElementById('saveOddsKeyBtn').addEventListener('click', function() {
         state.oddsKey = document.getElementById('oddsKeyInput').value.trim();
         writeStore('edgeos_odds_key', state.oddsKey);
+        syncNativeAlertConfig();
         showToast(state.oddsKey ? 'Odds API key saved — syncing...' : 'Odds API key cleared');
         syncAllRealFeeds();
       });
@@ -2122,8 +3115,8 @@
 
       // Add Match Modal
       function openAddModal() {
-        document.getElementById('mCategory').value = state.tab === 'esports' ? 'esports' : 'sports';
-        document.getElementById('mLeague').value = state.tab === 'esports' ? 'VALORANT' : 'NBA';
+        document.getElementById('mCategory').value = state.tab === 'lol' ? 'lol' : (state.tab === 'esports' ? 'esports' : 'sports');
+        document.getElementById('mLeague').value = state.tab === 'lol' ? 'LOL' : (state.tab === 'esports' ? 'MLBB' : 'NBA');
         const modal = document.getElementById('addMatchModal');
         modal.classList.remove('hidden');
         modal.classList.add('flex');
@@ -2165,8 +3158,8 @@
           teamB: teamB,
           scoreA: scoreA,
           scoreB: scoreB,
-          seriesA: cat === 'esports' ? scoreA : 0,
-          seriesB: cat === 'esports' ? scoreB : 0,
+          seriesA: (cat === 'esports' || cat === 'lol') ? scoreA : 0,
+          seriesB: (cat === 'esports' || cat === 'lol') ? scoreB : 0,
           bo: fmt === 'BO5' ? 5 : (fmt === 'BO1' ? 1 : 3),
           isLive: fmt === 'LIVE' || remPct < 100 || scoreA > 0 || scoreB > 0,
           statusText: fmt === 'UPCOMING' ? 'Upcoming' : ('LIVE · ' + remPct + '% left'),
@@ -2187,12 +3180,32 @@
 
       // Boot with verified Dec 18-21 real schedule immediately, then live-sync on top
       state.sportsMatches = VERIFIED_REAL_SPORTS.filter(m => (Date.now() - new Date(m.startTime).getTime()) / 60000 < 15);
+      state.lolMatches = VERIFIED_REAL_LOL.filter(m => (Date.now() - new Date(m.startTime).getTime()) / 60000 < 150);
       state.esportsMatches = VERIFIED_REAL_ESPORTS.filter(m => (Date.now() - new Date(m.startTime).getTime()) / 60000 < 55);
       state.finishedGames = VERIFIED_COMPLETED_GAMES.slice();
+      if (Array.isArray(state.savedLiveFinals)) {
+        state.savedLiveFinals.forEach(fg => {
+          if (fg && fg.id && !state.finishedGames.some(x => x.id === fg.id)) {
+            state.finishedGames.unshift(fg);
+          }
+        });
+      }
+      if (hasAndroidNotifBridge() && readStore('edgeos_notif_enabled', null) === null) {
+        state.notifEnabled = true;
+        writeStore('edgeos_notif_enabled', true);
+      }
+      syncNativeAlertConfig();
       updateInstallButtonUI();
+      updateNotifUI();
       renderAll();
       syncAllRealFeeds();
       resetRefreshInterval();
+      document.addEventListener('visibilitychange', function() {
+        if (!document.hidden && !state.loading) {
+          state.countdownSec = state.refreshSec || 15;
+          syncAllRealFeeds();
+        }
+      });
     })();
   </script>
 </body>
