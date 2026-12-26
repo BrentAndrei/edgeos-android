@@ -543,7 +543,7 @@
         lolFilter: 'ALL',
         esportsFilter: 'ALL',
         picksFilter: 'ALL',
-        ensembleMode: readStore('edgeos_ensemble_mode', 'pure'), // 'pure' | 'sharp'
+        ensembleMode: readStore('edgeos_ensemble_mode_v41', 'sharp'), // 'sharp' | 'pure'
         bankroll: readStore('edgeos_bankroll', 1000),
         refreshSec: readStore('edgeos_refresh_sec', 15),
         countdownSec: 15,
@@ -1283,20 +1283,25 @@
 
       function baseLookupGlicko(teamName) {
         const key = (teamName || '').toLowerCase().trim();
-        if (GLICKO_DB[key]) return { r: GLICKO_DB[key][0], rd: GLICKO_DB[key][1], known: true };
-        for (const k in GLICKO_DB) {
-          if (key.includes(k) || k.includes(key)) {
-            if (key.length >= 3) return { r: GLICKO_DB[k][0], rd: GLICKO_DB[k][1], known: true };
+        if (GLICKO_DB[key]) return { r: GLICKO_DB[key][0], rd: GLICKO_DB[key][1], known: true, matchedKey: key };
+        const EQ = window.EdgeOSEsportsQuant;
+        if (key.length >= 4) {
+          for (const k in GLICKO_DB) {
+            if (k.length < 4) continue;
+            if (EQ && EQ.isSubRosterMismatch && EQ.isSubRosterMismatch(key, k)) continue;
+            if (key.includes(k) || k.includes(key)) {
+              return { r: GLICKO_DB[k][0], rd: GLICKO_DB[k][1], known: true, matchedKey: k };
+            }
           }
         }
-        return { r: 1550, rd: 115, known: false };
+        return { r: 1550, rd: 115, known: false, matchedKey: null };
       }
 
-      function lookupGlicko(teamName) {
+      function lookupGlicko(teamName, game) {
         if (window.EdgeOSEsportsQuant) {
-          return window.EdgeOSEsportsQuant.getDynamicOrBase(teamName, baseLookupGlicko);
+          return window.EdgeOSEsportsQuant.getDynamicOrBase(teamName, baseLookupGlicko, game);
         }
-        return baseLookupGlicko(teamName);
+        return baseLookupGlicko(teamName, game);
       }
 
       // Deterministic fast PRNG (Mulberry32) so Monte Carlo doesn't jitter randomly on every re-render
@@ -1321,8 +1326,8 @@
 
       // Run 2,500-Trial Map-Pool Monte Carlo Series Simulator (Bo1 / Bo3 / Bo5) + 5v5 Draft Edge
       function simulateEsportsSeries(match) {
-        const gA = lookupGlicko(match.teamA);
-        const gB = lookupGlicko(match.teamB);
+        const gA = lookupGlicko(match.teamA, match.league);
+        const gB = lookupGlicko(match.teamB, match.league);
         const combinedRD = Math.sqrt(gA.rd * gA.rd + gB.rd * gB.rd);
         const gPhi = 1 / Math.sqrt(1 + (3 * Math.pow(combinedRD / 173.7178, 2)) / (Math.PI * Math.PI));
         let zPrior = gPhi * ((gA.r - gB.r) / 173.7178);
@@ -1477,14 +1482,18 @@
               const regPaB = (stB.avgPa * stB.gp + cfg.baseRate * kPrior) / (stB.gp + kPrior);
               const baseA = Math.max(0.55, (regPfA + regPaB) * 0.5);
               const baseB = Math.max(0.55, (regPfB + regPaA) * 0.5);
+              const clubDiff = (lg === 'SOCCER' && SQ) ? (SQ.lookupSoccerClubPrior(m.teamA) - SQ.lookupSoccerClubPrior(m.teamB)) : 0;
+              if (clubDiff !== 0) notes.push('ClubTier');
               notes.push('LiveStandings');
-              rateA = Math.max(0.42, baseA + cfg.hfaRate * 0.5 + splitAdj + formDelta * 0.35 + (injDiff + restDiff) * 1.6);
-              rateB = Math.max(0.42, baseB - cfg.hfaRate * 0.5 - splitAdj - formDelta * 0.35 - (injDiff + restDiff) * 1.6);
+              rateA = Math.max(0.42, baseA + cfg.hfaRate * 0.5 + clubDiff * 0.25 + splitAdj + formDelta * 0.35 + (injDiff + restDiff) * 1.6);
+              rateB = Math.max(0.42, baseB - cfg.hfaRate * 0.5 - clubDiff * 0.25 - splitAdj - formDelta * 0.35 - (injDiff + restDiff) * 1.6);
             } else {
               let strDiff = (recA.wp - recB.wp);
               if (splitA && splitB) strDiff = 0.7 * strDiff + 0.3 * (splitA.wp - splitB.wp);
-              rateA = Math.max(0.42, cfg.baseRate + cfg.hfaRate * 0.5 + strDiff * 0.65 + formDelta * 0.35 + (injDiff + restDiff) * 1.6);
-              rateB = Math.max(0.42, cfg.baseRate - cfg.hfaRate * 0.5 - strDiff * 0.65 - formDelta * 0.35 - (injDiff + restDiff) * 1.6);
+              const clubDiff = (lg === 'SOCCER' && SQ) ? (SQ.lookupSoccerClubPrior(m.teamA) - SQ.lookupSoccerClubPrior(m.teamB)) : 0;
+              if (clubDiff !== 0) notes.push('ClubTier');
+              rateA = Math.max(0.42, cfg.baseRate + cfg.hfaRate * 0.5 + clubDiff * 0.35 + strDiff * 0.65 + formDelta * 0.35 + (injDiff + restDiff) * 1.6);
+              rateB = Math.max(0.42, cfg.baseRate - cfg.hfaRate * 0.5 - clubDiff * 0.35 - strDiff * 0.65 - formDelta * 0.35 - (injDiff + restDiff) * 1.6);
             }
             const res = poissonLiveWinProb(m.scoreA || 0, m.scoreB || 0, rateA, rateB, m.remainFrac, cfg.allowDraw);
             quantPA = res.pA;
@@ -1493,7 +1502,15 @@
           } else {
             const eloMargin = lookupSportsPrior(m.teamA) - lookupSportsPrior(m.teamB);
             let preMargin;
-            if (stA && stB && stA.gp >= 3 && stB.gp >= 3) {
+            if (stA && stB && stA.gp >= 6 && stB.gp >= 6) {
+              // 0% stale 2024-25 static prior once live season sample is established
+              const netDiff = (stA.diff - stB.diff);
+              const pythMargin = (stA.pyth - stB.pyth) * cfg.ptsScale;
+              const minGp = Math.min(stA.gp, stB.gp);
+              const wSeason = Math.min(1.0, minGp / (minGp + 6));
+              preMargin = wSeason * (0.65 * netDiff + 0.35 * pythMargin) + cfg.hfa;
+              notes.push('LiveSeason');
+            } else if (stA && stB && stA.gp >= 3 && stB.gp >= 3) {
               const netDiff = (stA.diff - stB.diff);
               const pythMargin = (stA.pyth - stB.pyth) * cfg.ptsScale;
               preMargin = 0.58 * netDiff + 0.27 * pythMargin + 0.15 * eloMargin + cfg.hfa;
@@ -1521,6 +1538,11 @@
             }
             const rf = m.remainFrac || 1.0;
             quantPA = sternLiveWinProb(m.scoreA || 0, m.scoreB || 0, preMargin, cfg.sigma, rf);
+            // College SOS fix: blend ESPN FPI/BPI 65% into quantPA when available
+            if ((lg === 'NCAAF' || lg === 'NCAAB' || lg === 'NCAAW') && intel && intel.predictor) {
+              quantPA = clampProb(invLogit(0.65 * logit(intel.predictor.homeProb) + 0.35 * logit(quantPA)));
+              notes.push('FPI/BPI');
+            }
             projMargin = (m.scoreA || 0) - (m.scoreB || 0) + (preMargin * rf);
             formulaLabel = 'Stern Diffusion (prior ' + (preMargin >= 0 ? '+' : '') + preMargin.toFixed(1) + ', σ=' + cfg.sigma + ', ' + Math.round(rf * 100) + '% left' + (notes.length ? ' · ' + notes.join('+') : '') + ')';
           }
@@ -1540,15 +1562,15 @@
           deVig = powerDeVig(m.rawMarketA, m.rawMarketB);
         }
 
-        // Blend with Sharp Market + ESPN BPI/FPI Predictor only in Sharp Blend mode
+        // Sharp Consensus Blend (40% Quant / 40% Sharp Market / 20% BPI/FPI, or 50/50 Quant/Market)
         let finalPA = quantPA;
         if (state.ensembleMode === 'sharp') {
           if (deVig && intel && intel.predictor) {
-            finalPA = clampProb(invLogit(0.45 * logit(quantPA) + 0.35 * logit(deVig.a) + 0.20 * logit(intel.predictor.homeProb)));
+            finalPA = clampProb(invLogit(0.40 * logit(quantPA) + 0.40 * logit(deVig.a) + 0.20 * logit(intel.predictor.homeProb)));
           } else if (deVig) {
-            finalPA = clampProb(invLogit(0.60 * logit(quantPA) + 0.40 * logit(deVig.a)));
+            finalPA = clampProb(invLogit(0.50 * logit(quantPA) + 0.50 * logit(deVig.a)));
           } else if (intel && intel.predictor) {
-            finalPA = clampProb(invLogit(0.70 * logit(quantPA) + 0.30 * logit(intel.predictor.homeProb)));
+            finalPA = clampProb(invLogit(0.65 * logit(quantPA) + 0.35 * logit(intel.predictor.homeProb)));
           }
         }
 
@@ -1576,23 +1598,36 @@
           projMargin: projMargin,
           formulaLabel: formulaLabel,
           intel: intel,
-          trapWarning: null
+          trapWarning: null,
+          outlierWarning: null,
+          betTier: 'STANDARD',
+          betScore: 0,
+          betReason: ''
         };
 
         if (SQ) {
           const trap = SQ.assessTrapRisk(evObj, m, intel);
           evObj.trapWarning = trap.trapWarning;
+          evObj.outlierWarning = trap.outlierWarning;
           evObj.injuryOutPick = trap.injuryOutPick;
           evObj.steamAgainst = trap.steamAgainst;
+          if (evObj.outlierWarning) {
+            evObj.kellyPct = 0;
+            evObj.stake = 0;
+          }
+          const bt = SQ.classifyBetTier(evObj, m, intel);
+          evObj.betTier = bt.tier;
+          evObj.betScore = bt.score;
+          evObj.betReason = bt.reason;
         }
         return evObj;
       }
 
 
-      // Dedicated LoL Quant Engine v4: Live Glicko-2 + 5v5 Draft + Blue-Side (+3.2%) + Fearless Draft Monte Carlo + Auto Live Telemetry
+      // Dedicated LoL Quant Engine v4.1: Scoped Glicko-2 + 5v5 Draft + Blue-Side (+3.2%) + Fearless Draft Monte Carlo
       function evaluateLolMatch(m) {
-        const gA = lookupGlicko(m.teamA);
-        const gB = lookupGlicko(m.teamB);
+        const gA = lookupGlicko(m.teamA, 'LOL');
+        const gB = lookupGlicko(m.teamB, 'LOL');
         const combinedRD = Math.sqrt(gA.rd * gA.rd + gB.rd * gB.rd);
         const gPhi = 1 / Math.sqrt(1 + (3 * Math.pow(combinedRD / 173.7178, 2)) / (Math.PI * Math.PI));
         let zPrior = gPhi * ((gA.r - gB.r) / 173.7178);
@@ -1673,7 +1708,7 @@
         if (m.rawMarketA && m.rawMarketB) deVig = powerDeVig(m.rawMarketA, m.rawMarketB);
         let finalPA = modelPA;
         if (state.ensembleMode === 'sharp' && deVig) {
-          finalPA = clampProb(invLogit(0.65 * logit(modelPA) + 0.35 * logit(deVig.a)));
+          finalPA = clampProb(invLogit(0.50 * logit(modelPA) + 0.50 * logit(deVig.a)));
         }
         const pickIsA = finalPA >= 0.5;
         const pickTeam = pickIsA ? m.teamA : m.teamB;
@@ -1682,12 +1717,23 @@
         const kelly = computeKellyAndEdge(pickProb, marketPickProb);
         const ciHalf = Math.min(16, Math.max(2.8, combinedRD / 14));
 
-        return {
+        const evObj = {
           quantPA: modelPA, finalPA: finalPA, drawP: 0, deVig: deVig,
           pickIsA: pickIsA, pickTeam: pickTeam, pickProb: clampProb(pickProb),
           marketPickProb: marketPickProb, evPct: kelly.evPct, kellyPct: kelly.kellyPct,
-          stake: kelly.stake, ciHalf: ciHalf, formulaLabel: liveNote, draftInfo: draftInfo
+          stake: kelly.stake, ciHalf: ciHalf, formulaLabel: liveNote, draftInfo: draftInfo,
+          trapWarning: null, outlierWarning: null, betTier: 'STANDARD', betScore: 0, betReason: ''
         };
+        const SQ = window.EdgeOSSportsQuant;
+        if (SQ) {
+          const trap = SQ.assessTrapRisk(evObj, m, null);
+          evObj.trapWarning = trap.trapWarning;
+          evObj.outlierWarning = trap.outlierWarning;
+          if (evObj.outlierWarning) { evObj.kellyPct = 0; evObj.stake = 0; }
+          const bt = SQ.classifyBetTier(evObj, m, null);
+          evObj.betTier = bt.tier; evObj.betScore = bt.score; evObj.betReason = bt.reason;
+        }
+        return evObj;
       }
 
       function evaluateEsportsMatch(m) {
@@ -1698,7 +1744,7 @@
         }
         let finalPA = sim.modelPA;
         if (state.ensembleMode === 'sharp' && deVig) {
-          finalPA = clampProb(invLogit(0.65 * logit(sim.modelPA) + 0.35 * logit(deVig.a)));
+          finalPA = clampProb(invLogit(0.50 * logit(sim.modelPA) + 0.50 * logit(deVig.a)));
         }
         const pickIsA = finalPA >= 0.5;
         const pickTeam = pickIsA ? m.teamA : m.teamB;
@@ -1706,7 +1752,7 @@
         const marketPickProb = deVig ? (pickIsA ? deVig.a : deVig.b) : null;
         const kelly = computeKellyAndEdge(pickProb, marketPickProb);
 
-        return {
+        const evObj = {
           quantPA: sim.modelPA,
           finalPA: finalPA,
           drawP: 0,
@@ -1720,8 +1766,19 @@
           stake: kelly.stake,
           ciHalf: sim.ciHalf,
           formulaLabel: sim.detail,
-          draftInfo: sim.draftInfo || null
+          draftInfo: sim.draftInfo || null,
+          trapWarning: null, outlierWarning: null, betTier: 'STANDARD', betScore: 0, betReason: ''
         };
+        const SQ = window.EdgeOSSportsQuant;
+        if (SQ) {
+          const trap = SQ.assessTrapRisk(evObj, m, null);
+          evObj.trapWarning = trap.trapWarning;
+          evObj.outlierWarning = trap.outlierWarning;
+          if (evObj.outlierWarning) { evObj.kellyPct = 0; evObj.stake = 0; }
+          const bt = SQ.classifyBetTier(evObj, m, null);
+          evObj.betTier = bt.tier; evObj.betScore = bt.score; evObj.betReason = bt.reason;
+        }
+        return evObj;
       }
 
       // =========================================================================
@@ -1994,8 +2051,11 @@
           const urls = [
             'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=games&limit=50&order=volume24hr&ascending=false',
             'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=games&limit=50&offset=50&order=volume24hr&ascending=false',
-            'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=rainbow-six-siege&limit=20',
-            'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=counter-strike-2&limit=20'
+            'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=dota-2&limit=25&order=volume24hr&ascending=false',
+            'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=counter-strike-2&limit=25&order=volume24hr&ascending=false',
+            'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=valorant&limit=20&order=volume24hr&ascending=false',
+            'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=rainbow-six-siege&limit=20&order=volume24hr&ascending=false',
+            'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=esports&limit=25&order=volume24hr&ascending=false'
           ];
           const chunks = await Promise.all(urls.map(u => fetchWithTimeout(u, 8000).catch(() => [])));
           const seen = new Set();
@@ -2516,9 +2576,13 @@
           return new Date(a.startTime || 0) - new Date(b.startTime || 0);
         });
 
-        // Preload Deep Event Intel (Injuries, BPI/FPI, Rest/B2B) for top 6 live/soonest ESPN sports games
+        // Preload Deep Event Intel (Injuries, BPI/FPI, Rest/B2B) for top 20 games (prioritizing those with live odds)
         if (SQ) {
-          const topIntel = liveSports.filter(m => m.eventId && m.sportPath && ['NBA','NFL','NHL','SOCCER','NCAAB','NCAAF'].includes(m.league)).slice(0, 6);
+          const topIntel = liveSports
+            .filter(m => m.eventId && m.sportPath && ['NBA','NFL','NCAAF','NCAAB','NHL','SOCCER'].includes(m.league))
+            .slice()
+            .sort((a, b) => ((b.rawMarketA ? 1 : 0) - (a.rawMarketA ? 1 : 0)) || (new Date(a.startTime || 0) - new Date(b.startTime || 0)))
+            .slice(0, 20);
           Promise.all(topIntel.map(m => SQ.fetchEventIntel(m.sportPath, m.eventId, m.startTime))).then(res => {
             if (res.some(Boolean)) renderAll();
           }).catch(() => {});
@@ -2620,11 +2684,11 @@
         eBtn.className = isEsports ? 'm3-ripple py-2 px-2 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 bg-cyan-400 text-black shadow-md' : idleCls;
 
         if (isSports) {
-          document.getElementById('engineFormulaSub').textContent = 'Live Standings + Stern/Skellam + 3-Way De-Vig + Injuries/BPI + Trap Guard';
+          document.getElementById('engineFormulaSub').textContent = 'Sharp Consensus + Live Standings + BPI/FPI + Outlier/Trap Guard';
         } else if (isLol) {
-          document.getElementById('engineFormulaSub').textContent = 'Riot LoL + BO3.gg + Blue-Side (+3.2%) + 5v5 Draft + Live Gold';
+          document.getElementById('engineFormulaSub').textContent = 'Riot LoL + 2026 BO3.gg + Blue-Side + Scoped Glicko-2 + Draft MC';
         } else if (isEsports) {
-          document.getElementById('engineFormulaSub').textContent = 'BO3.gg Auto-Glicko + OpenDota Top-300 + 2,500-Sim MC + 5v5 Draft';
+          document.getElementById('engineFormulaSub').textContent = 'Scoped BO3.gg + Academy Guard + OpenDota Top-300 + Draft MC';
         }
 
         // Quant bar & filter bar visibility
@@ -2636,7 +2700,7 @@
 
         // Model toggle button
         const mBtn = document.getElementById('modelModeBtn');
-        mBtn.textContent = state.ensembleMode === 'pure' ? 'Model: Pure Quant' : 'Model: Sharp Blend';
+        mBtn.textContent = state.ensembleMode === 'pure' ? 'Model: Pure Quant' : 'Model: Sharp Consensus';
 
         // Feed status text
         const activeCatList = isSports ? getActiveList('sports') : (isLol ? getActiveList('lol') : getActiveList('esports'));
@@ -2677,31 +2741,37 @@
         badge.classList.toggle('hidden', openCount === 0);
       }
 
+      function evalMatchForTab(m, isSports, isLol) {
+        return isSports ? evaluateSportsMatch(m) : (isLol ? evaluateLolMatch(m) : evaluateEsportsMatch(m));
+      }
+
       function renderFilterBar() {
         const bar = document.getElementById('filterBar');
         const isSports = state.tab === 'sports';
         const isLol = state.tab === 'lol';
         const all = getActiveList(state.tab);
-        const counts = { ALL: all.length, LIVE: 0 };
+        const counts = { BEST: 0, ALL: all.length, LIVE: 0 };
         all.forEach(m => {
           if (m.isLive) counts.LIVE++;
           counts[m.league] = (counts[m.league] || 0) + 1;
+          const ev = evalMatchForTab(m, isSports, isLol);
+          if (ev && (ev.betTier === 'CONSENSUS_LOCK' || ev.betTier === 'CLEAN_VALUE')) counts.BEST++;
         });
 
         let chips;
         if (isSports) {
           const core = ['NBA', 'NFL', 'NHL', 'MLB', 'SOCCER', 'UFC', 'TENNIS'];
           const allSportsOrder = ['NBA', 'NCAAB', 'WNBA', 'NCAAW', 'NFL', 'NCAAF', 'NHL', 'MLB', 'SOCCER', 'UFC', 'TENNIS', 'CRICKET', 'RUGBY', 'BASKETBALL'];
-          chips = ['ALL', 'LIVE'];
+          chips = ['BEST', 'ALL', 'LIVE'];
           allSportsOrder.forEach(lg => {
             if (core.includes(lg) || (counts[lg] || 0) >= 1) chips.push(lg);
           });
         } else if (isLol) {
-          chips = ['ALL', 'LIVE', 'LCK', 'LPL', 'LEC', 'LCS', 'INTL', 'TIER-2'];
+          chips = ['BEST', 'ALL', 'LIVE', 'LCK', 'LPL', 'LEC', 'LCS', 'INTL', 'TIER-2'];
         } else {
           const core = ['CS2', 'VALORANT', 'DOTA2', 'MLBB'];
           const extra = ['R6', 'RL', 'COD', 'OW', 'HOK'];
-          chips = ['ALL', 'LIVE'].concat(core);
+          chips = ['BEST', 'ALL', 'LIVE'].concat(core);
           extra.forEach(lg => {
             if ((counts[lg] || 0) >= 1) chips.push(lg);
           });
@@ -2713,9 +2783,12 @@
         bar.innerHTML = chips.map(c => {
           const on = c === active;
           const cnt = counts[c] || 0;
-          const label = cnt > 0 ? (c + ' (' + cnt + ')') : c;
-          return '<button type="button" data-filter="' + c + '" class="m3-ripple shrink-0 px-3 py-1.5 rounded-full text-xs font-mono-num ' +
-            (on ? activeCls : 'bg-white/[0.06] text-gray-300 font-bold hover:bg-white/10') + '">' + label + '</button>';
+          const isBest = c === 'BEST';
+          const textLbl = isBest ? ('&#9733; BEST BETS' + (cnt > 0 ? ' (' + cnt + ')' : '')) : (cnt > 0 ? (c + ' (' + cnt + ')') : c);
+          const cls = on
+            ? (isBest ? 'bg-amber-400 text-black font-black' : activeCls)
+            : (isBest ? 'bg-amber-400/15 text-amber-300 border border-amber-400/40 font-black hover:bg-amber-400/25' : 'bg-white/[0.06] text-gray-300 font-bold hover:bg-white/10');
+          return '<button type="button" data-filter="' + c + '" class="m3-ripple shrink-0 px-3 py-1.5 rounded-full text-xs font-mono-num ' + cls + '">' + textLbl + '</button>';
         }).join('');
       }
 
@@ -2726,21 +2799,29 @@
         const all = getActiveList(state.tab);
         const filter = isSports ? state.sportsFilter : (isLol ? state.lolFilter : state.esportsFilter);
 
-        const filtered = all.filter(m => {
+        const evaluated = all.map(m => ({ m: m, ev: evalMatchForTab(m, isSports, isLol) }));
+        const filtered = evaluated.filter(pair => {
+          if (filter === 'BEST') return pair.ev.betTier === 'CONSENSUS_LOCK' || pair.ev.betTier === 'CLEAN_VALUE';
           if (filter === 'ALL') return true;
-          if (filter === 'LIVE') return m.isLive;
-          return m.league === filter;
+          if (filter === 'LIVE') return pair.m.isLive;
+          return pair.m.league === filter;
         });
+        if (filter === 'BEST') {
+          filtered.sort((a, b) => (b.ev.betScore || 0) - (a.ev.betScore || 0));
+        }
 
         if (!filtered.length) {
+          const emptyMsg = filter === 'BEST'
+            ? 'No games passed the strict <strong>Consensus Lock</strong> (Model + Market &ge; 65% agree, no traps) or <strong>Clean Sharp Value</strong> (+2% to +18% clean EV, 0 Out) filters right now. Check <strong>ALL</strong> to inspect every game.'
+            : ('No real ' + (isSports ? 'sports' : (isLol ? 'LoL' : 'esports')) + ' games matched right now (or external live feeds are temporarily unreachable). Tap <strong>Retry Live Feeds</strong>, check optional keys in <strong>Feeds</strong>, or tap <strong>+ Add Match</strong> to run the quant model on any live game.');
           container.innerHTML =
             '<div class="card-surface rounded-3xl p-6 text-center space-y-3">' +
               '<div class="w-12 h-12 mx-auto rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-amber-300">' +
                 '<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>' +
               '</div>' +
               '<div class="space-y-1">' +
-                '<h3 class="text-sm font-black text-white">No Fake Matches Shown</h3>' +
-                '<p class="text-xs text-gray-400 max-w-sm mx-auto">No real ' + (isSports ? 'sports' : (isLol ? 'LoL' : 'esports')) + ' games matched right now (or external live feeds are temporarily unreachable). Tap <strong>Retry Live Feeds</strong>, check optional keys in <strong>Feeds</strong>, or tap <strong>+ Add Match</strong> to run the quant model on any live game.</p>' +
+                '<h3 class="text-sm font-black text-white">' + (filter === 'BEST' ? 'No High-Confidence Best Bets Right Now' : 'No Fake Matches Shown') + '</h3>' +
+                '<p class="text-xs text-gray-400 max-w-sm mx-auto">' + emptyMsg + '</p>' +
               '</div>' +
               '<div class="flex items-center justify-center gap-2 pt-1">' +
                 '<button type="button" data-action="sync" class="m3-ripple px-4 py-2 rounded-full bg-white text-black text-xs font-extrabold">Retry Live Feeds</button>' +
@@ -2754,8 +2835,9 @@
         const accentBg = isSports ? 'bg-emerald-500/12 border-emerald-500/30' : (isLol ? 'bg-amber-400/12 border-amber-400/35' : 'bg-cyan-500/12 border-cyan-500/30');
         const barFill = isSports ? 'bg-emerald-400' : (isLol ? 'bg-amber-400' : 'bg-cyan-400');
 
-        container.innerHTML = filtered.map(m => {
-          const ev = isSports ? evaluateSportsMatch(m) : (isLol ? evaluateLolMatch(m) : evaluateEsportsMatch(m));
+        container.innerHTML = filtered.map(pair => {
+          const m = pair.m;
+          const ev = pair.ev;
           const lolLiveOn = Boolean(state.lolLiveOpen[m.id]);
           const lolSt = state.lolLiveState[m.id] || { blueSide: 'none', mins: 0, goldK: 0, dragDiff: 0, towerDiff: 0, baron: 'none', soul: 'none' };
           const pctA = Math.round(ev.finalPA * 1000) / 10;
@@ -2768,13 +2850,17 @@
           const SQ = window.EdgeOSSportsQuant;
 
           let edgeBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-white/10 text-gray-300">MODEL ONLY</span>';
-          if (ev.evPct !== null) {
-            if (ev.trapWarning) {
-              edgeBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500 text-white">+' + ev.evPct.toFixed(1) + '% EV · TRAP RISK</span>';
-            } else if (ev.evPct >= 4.0) {
-              edgeBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500 text-black">+' + ev.evPct.toFixed(1) + '% EDGE · STRONG</span>';
-            } else if (ev.evPct >= 1.5) {
-              edgeBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-400 text-black">+' + ev.evPct.toFixed(1) + '% EDGE · VALUE</span>';
+          if (ev.outlierWarning) {
+            edgeBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500 text-white">MODEL OUTLIER · CHECK NEWS</span>';
+          } else if (ev.trapWarning) {
+            edgeBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500 text-white">TRAP RISK · PASS</span>';
+          } else if (ev.betTier === 'CONSENSUS_LOCK') {
+            edgeBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500 text-black">&#9733; CONSENSUS LOCK</span>';
+          } else if (ev.betTier === 'CLEAN_VALUE') {
+            edgeBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-400 text-black">&#9733; SHARP VALUE · +' + ev.evPct.toFixed(1) + '%</span>';
+          } else if (ev.evPct !== null) {
+            if (ev.evPct >= 1.5) {
+              edgeBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-400/20 text-amber-300 border border-amber-400/35">+' + ev.evPct.toFixed(1) + '% EV</span>';
             } else {
               edgeBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/10 text-gray-400">' + (ev.evPct >= 0 ? '+' : '') + ev.evPct.toFixed(1) + '% EV · PASS</span>';
             }
@@ -2884,6 +2970,7 @@
                     (ev.projMargin !== null && ev.projMargin !== undefined ? '<span class="text-[10px] font-mono-num text-gray-400">· Proj ' + (Math.abs(ev.projMargin).toFixed(1)) + ' pts</span>' : '') +
                   '</div>' +
                   '<div class="text-sm font-black text-white truncate mt-0.5">WINNER: ' + esc(ev.pickTeam) + ' (' + pickPctStr + ')</div>' +
+                  (ev.betReason && ev.betTier !== 'TRAP' ? '<div class="text-[10px] font-bold text-emerald-300/90 truncate mt-0.5">' + esc(ev.betReason) + '</div>' : '') +
                 '</div>' +
                 '<div class="shrink-0">' + edgeBadge + '</div>' +
               '</div>' +
@@ -3369,9 +3456,9 @@
 
       document.getElementById('modelModeBtn').addEventListener('click', function() {
         state.ensembleMode = state.ensembleMode === 'pure' ? 'sharp' : 'pure';
-        writeStore('edgeos_ensemble_mode', state.ensembleMode);
+        writeStore('edgeos_ensemble_mode_v41', state.ensembleMode);
         syncNativeAlertConfig();
-        showToast(state.ensembleMode === 'pure' ? 'Pure Quant Mode (0% market echo)' : 'Sharp Blend Mode (65% Quant / 35% De-Vigged Market)');
+        showToast(state.ensembleMode === 'pure' ? 'Pure Quant Mode (0% market echo)' : 'Sharp Consensus Mode (Quant + Market + BPI/FPI)');
         renderAll();
       });
 

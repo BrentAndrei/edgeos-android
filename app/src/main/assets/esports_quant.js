@@ -1,14 +1,15 @@
 /* ============================================================================
- * EdgeOS v3.0 — Esports Quant Engine (Auto-Glicko-2, Live Telemetry, 5v5 Draft)
- * Runs 100% locally in Android WebView & browser with live OpenDota + Riot feeds.
+ * EdgeOS v4.1 — Esports Quant Engine (Scoped Auto-Glicko-2, Academy Guard,
+ * Verified 2026 BO3.gg Feed, Live OpenDota Telemetry, 5v5 Draft Analyzer)
  * ============================================================================ */
 (function (global) {
   'use strict';
 
-  const STORE_GLICKO_KEY = 'edgeos_dynamic_glicko_v3';
+  const STORE_GLICKO_KEY = 'edgeos_dynamic_glicko_v41';
   const STORE_HERO_KEY = 'edgeos_dota_heroes_v3';
   const STORE_DRAFTS_KEY = 'edgeos_match_drafts_v3';
   const RIOT_KEY = '0TvQnueqKa5mxJntVWt0w4LpLfEkrV1Ta8rQBb9Z';
+  const SUB_ROSTER_RE = /\b(academy|young|junior|youth|challengers|rising|prodigy|next|fe|women|female|2|b)\b/i;
 
   function readJSON(k, fb) {
     try {
@@ -21,17 +22,36 @@
   }
 
   // ==========================================================================
-  // 1. AUTO-UPDATING GLICKO-2 ENGINE (Processes real completed matches!)
+  // 1. GAME-SCOPED AUTO-UPDATING GLICKO-2 ENGINE (Zero Cross-Game Pollution!)
   // ==========================================================================
   const dynamicGlicko = readJSON(STORE_GLICKO_KEY, { ratings: {}, seenMatches: {}, updatedAt: 0 });
   const matchDrafts = readJSON(STORE_DRAFTS_KEY, {});
-  const rankHints = {}; // normalized team name -> world rank (from BO3.gg)
+  const rankHints = {}; // scopedKey(game, team) -> world rank (from BO3.gg)
   let dotaHeroMap = readJSON(STORE_HERO_KEY, {}); // hero_id -> { id, name, wr, roles, proPicks }
 
   const Q = Math.log(10) / 400; // ~0.0057565
 
   function normalizeTeam(name) {
     return (name || '').toLowerCase().trim();
+  }
+
+  function normGame(game) {
+    const g = String(game || 'GEN').toUpperCase().trim();
+    if (['LCK', 'LPL', 'LEC', 'LCS', 'INTL', 'TIER-2', 'LOL'].includes(g)) return 'LOL';
+    if (['DOTA', 'DOTA2', 'DOTA 2'].includes(g)) return 'DOTA2';
+    if (['CS', 'CS2', 'CSGO'].includes(g)) return 'CS2';
+    if (['VAL', 'VALORANT'].includes(g)) return 'VALORANT';
+    if (['MLBB', 'MPL'].includes(g)) return 'MLBB';
+    if (['R6', 'RAINBOW6', 'RAINBOW SIX'].includes(g)) return 'R6';
+    return g || 'GEN';
+  }
+
+  function scopedKey(game, name) {
+    return normGame(game) + ':' + normalizeTeam(name);
+  }
+
+  function isSubRosterMismatch(nameA, nameB) {
+    return SUB_ROSTER_RE.test(String(nameA || '')) !== SUB_ROSTER_RE.test(String(nameB || ''));
   }
 
   function gFunc(rd) {
@@ -45,48 +65,58 @@
     return { r: r, rd: 68, known: true, dynamic: true, matches: 0, rank: Math.round(rk) };
   }
 
-  function setTeamRankHint(name, rank) {
-    const k = normalizeTeam(name);
+  function setTeamRankHint(name, rank, game) {
+    const sk = scopedKey(game || 'GEN', name);
     const rk = Number(rank);
-    if (k && isFinite(rk) && rk > 0) rankHints[k] = Math.round(rk);
+    if (sk && normalizeTeam(name) && isFinite(rk) && rk > 0) rankHints[sk] = Math.round(rk);
   }
 
-  function getDynamicOrBase(name, baseLookupFn) {
+  function getDynamicOrBase(name, baseLookupFn, game) {
     const k = normalizeTeam(name);
     if (!k) return { r: 1550, rd: 115, known: false, dynamic: false, matches: 0 };
-    if (dynamicGlicko.ratings[k]) {
-      const d = dynamicGlicko.ratings[k];
-      return { r: Math.round(d.r), rd: Math.round(d.rd), known: true, dynamic: true, matches: d.n || 0, rank: rankHints[k] || null };
+    const sk = scopedKey(game || 'GEN', name);
+    if (dynamicGlicko.ratings[sk]) {
+      const d = dynamicGlicko.ratings[sk];
+      return { r: Math.round(d.r), rd: Math.round(d.rd), known: true, dynamic: true, matches: d.n || 0, rank: rankHints[sk] || null };
     }
-    if (rankHints[k]) {
-      const rg = rankToGlicko(rankHints[k]);
+    if (rankHints[sk]) {
+      const rg = rankToGlicko(rankHints[sk]);
       if (rg) return rg;
     }
+    // Check base static priors ONLY if not an academy/sub-roster mismatch
     if (typeof baseLookupFn === 'function') {
-      const b = baseLookupFn(name);
-      return { r: b.r, rd: b.rd, known: b.known, dynamic: false, matches: 0 };
+      const b = baseLookupFn(name, normGame(game));
+      if (b && b.known && (!b.matchedKey || !isSubRosterMismatch(name, b.matchedKey))) {
+        return { r: b.r, rd: b.rd, known: true, dynamic: false, matches: 0 };
+      }
     }
     return { r: 1550, rd: 115, known: false, dynamic: false, matches: 0 };
   }
 
-  // Single-match Glicko-1/2 fast update (chronologically ordered)
-  function applyMatchResult(matchId, teamA, teamB, teamAWon, baseLookupFn) {
+  // Single-match Glicko-1/2 fast update (strictly scoped per game)
+  function applyMatchResult(matchId, teamA, teamB, teamAWon, baseLookupFn, game) {
+    const gScope = normGame(game || 'GEN');
     const kA = normalizeTeam(teamA);
     const kB = normalizeTeam(teamB);
     if (!kA || !kB || kA === kB || kA === 'tbd' || kB === 'tbd') return false;
     if (matchId && dynamicGlicko.seenMatches[matchId]) return false;
 
-    const curA = dynamicGlicko.ratings[kA] || (function () {
-      const rg = rankHints[kA] ? rankToGlicko(rankHints[kA]) : null;
+    const skA = scopedKey(gScope, teamA);
+    const skB = scopedKey(gScope, teamB);
+
+    const curA = dynamicGlicko.ratings[skA] || (function () {
+      const rg = rankHints[skA] ? rankToGlicko(rankHints[skA]) : null;
       if (rg) return { r: rg.r, rd: rg.rd, n: 0 };
-      const b = typeof baseLookupFn === 'function' ? baseLookupFn(teamA) : { r: 1550, rd: 115 };
-      return { r: b.r, rd: b.rd, n: 0 };
+      const b = typeof baseLookupFn === 'function' ? baseLookupFn(teamA, gScope) : { r: 1550, rd: 115 };
+      if (b && b.matchedKey && isSubRosterMismatch(teamA, b.matchedKey)) return { r: 1550, rd: 115, n: 0 };
+      return { r: (b && b.r) || 1550, rd: (b && b.rd) || 115, n: 0 };
     })();
-    const curB = dynamicGlicko.ratings[kB] || (function () {
-      const rg = rankHints[kB] ? rankToGlicko(rankHints[kB]) : null;
+    const curB = dynamicGlicko.ratings[skB] || (function () {
+      const rg = rankHints[skB] ? rankToGlicko(rankHints[skB]) : null;
       if (rg) return { r: rg.r, rd: rg.rd, n: 0 };
-      const b = typeof baseLookupFn === 'function' ? baseLookupFn(teamB) : { r: 1550, rd: 115 };
-      return { r: b.r, rd: b.rd, n: 0 };
+      const b = typeof baseLookupFn === 'function' ? baseLookupFn(teamB, gScope) : { r: 1550, rd: 115 };
+      if (b && b.matchedKey && isSubRosterMismatch(teamB, b.matchedKey)) return { r: 1550, rd: 115, n: 0 };
+      return { r: (b && b.r) || 1550, rd: (b && b.rd) || 115, n: 0 };
     })();
 
     const gB = gFunc(curB.rd);
@@ -108,15 +138,14 @@
     const newRA = curA.r + (Q / invRd2A) * gB * (scoreA - expA);
     const newRB = curB.r + (Q / invRd2B) * gA * (scoreB - expB);
 
-    dynamicGlicko.ratings[kA] = { r: Math.round(newRA * 10) / 10, rd: Math.round(newRdA * 10) / 10, n: (curA.n || 0) + 1 };
-    dynamicGlicko.ratings[kB] = { r: Math.round(newRB * 10) / 10, rd: Math.round(newRdB * 10) / 10, n: (curB.n || 0) + 1 };
+    dynamicGlicko.ratings[skA] = { r: Math.round(newRA * 10) / 10, rd: Math.round(newRdA * 10) / 10, n: (curA.n || 0) + 1 };
+    dynamicGlicko.ratings[skB] = { r: Math.round(newRB * 10) / 10, rd: Math.round(newRdB * 10) / 10, n: (curB.n || 0) + 1 };
 
     if (matchId) dynamicGlicko.seenMatches[matchId] = Date.now();
     return true;
   }
 
   function persistGlicko() {
-    // Keep seenMatches bounded to latest 800 matches
     const keys = Object.keys(dynamicGlicko.seenMatches);
     if (keys.length > 800) {
       keys.sort(function (a, b) { return dynamicGlicko.seenMatches[a] - dynamicGlicko.seenMatches[b]; });
@@ -167,16 +196,16 @@
           writeJSON(STORE_HERO_KEY, dotaHeroMap);
         }
       }
-      // Seed baseline Elo from OpenDota top-300 official team rankings before applying proMatches
+      // Seed baseline Elo STRICTLY under 'DOTA2:' scope from OpenDota top-300 rankings
       if (teamsRes && teamsRes.ok) {
         const teams = await teamsRes.json();
         if (Array.isArray(teams)) {
           teams.slice(0, 300).forEach(function (t) {
             if (!t || !t.name || !isFinite(Number(t.rating))) return;
-            const k = normalizeTeam(t.name);
-            if (!k || dynamicGlicko.ratings[k]) return;
+            const sk = scopedKey('DOTA2', t.name);
+            if (!normalizeTeam(t.name) || dynamicGlicko.ratings[sk]) return;
             const scaled = Math.max(1400, Math.min(1850, 1500 + (Number(t.rating) - 1100) * 0.55));
-            dynamicGlicko.ratings[k] = {
+            dynamicGlicko.ratings[sk] = {
               r: Math.round(scaled * 10) / 10,
               rd: 55,
               n: (Number(t.wins) || 0) + (Number(t.losses) || 0)
@@ -191,7 +220,7 @@
           const sorted = matches.slice().sort(function (a, b) { return (a.start_time || 0) - (b.start_time || 0); });
           sorted.forEach(function (m) {
             if (!m || !m.radiant_name || !m.dire_name || typeof m.radiant_win !== 'boolean') return;
-            if (applyMatchResult('od_pro_' + m.match_id, m.radiant_name, m.dire_name, m.radiant_win, baseLookupFn)) {
+            if (applyMatchResult('od_pro_' + m.match_id, m.radiant_name, m.dire_name, m.radiant_win, baseLookupFn, 'DOTA2')) {
               updatedMatches++;
             }
           });
@@ -216,14 +245,14 @@
     }
   }
 
-  // BO3.gg Multi-Discipline Live/Upcoming Fetcher + Finished Auto-Glicko (CS2, VALORANT, LoL, Dota 2)
+  // BO3.gg Verified 2026 Multi-Discipline Fetcher + Strict Recency/Discipline/Scope Validation
   async function syncBo3Esports(baseLookupFn) {
     const out = { ok: false, cs2: [], valorant: [], lol: [], dota2: [], finishedProcessed: 0 };
     const disciplines = [
-      { id: 1, key: 'cs2', league: 'CS2', cat: 'esports' },
-      { id: 2, key: 'valorant', league: 'VALORANT', cat: 'esports' },
-      { id: 3, key: 'lol', league: 'INTL', cat: 'lol' },
-      { id: 4, key: 'dota2', league: 'DOTA2', cat: 'esports' }
+      { id: 1, key: 'cs2', league: 'CS2', scope: 'CS2', cat: 'esports' },
+      { id: 2, key: 'valorant', league: 'VALORANT', scope: 'VALORANT', cat: 'esports' },
+      { id: 3, key: 'lol', league: 'INTL', scope: 'LOL', cat: 'lol' },
+      { id: 4, key: 'dota2', league: 'DOTA2', scope: 'DOTA2', cat: 'esports' }
     ];
 
     async function fetchBo3WithRetry(url) {
@@ -238,27 +267,69 @@
     }
 
     try {
-      const fetchList = disciplines.map(function (d) {
-        const url = 'https://api.bo3.gg/api/v1/matches?page[size]=25&filter[discipline_id][eq]=' + d.id + '&filter[status][in]=current,upcoming&with=teams,tournament';
-        return fetchBo3WithRetry(url);
+      const fetchList = [];
+      disciplines.forEach(function (d) {
+        fetchList.push(fetchBo3WithRetry(
+          'https://api.bo3.gg/api/v1/matches?page[size]=25&sort=-id&filter[matches.discipline_id][eq]=' + d.id + '&with=teams,tournament'
+        ));
+        fetchList.push(fetchBo3WithRetry(
+          'https://api.bo3.gg/api/v1/matches?page[size]=25&sort=-end_date&filter[matches.discipline_id][eq]=' + d.id + '&filter[matches.status][eq]=finished&with=teams'
+        ));
       });
-      const finUrl = 'https://api.bo3.gg/api/v1/matches?page[size]=40&filter[status][eq]=finished&sort=-end_date&with=teams';
-      fetchList.push(fetchBo3WithRetry(finUrl));
 
       const results = await Promise.all(fetchList);
       let anyOk = false;
+      const nowMs = Date.now();
+      const minUpcomingMs = nowMs - 12 * 3600000;
+      const maxUpcomingMs = nowMs + 60 * 86400000;
+      const minFinishedMs = nowMs - 90 * 86400000;
+      const seenCard = new Set();
 
       disciplines.forEach(function (d, idx) {
-        const payload = results[idx];
-        const rows = payload && Array.isArray(payload.results) ? payload.results : [];
-        if (payload && Array.isArray(payload.results)) anyOk = true;
-        rows.forEach(function (m) {
-          if (!m || !m.team1 || !m.team2 || !m.team1.name || !m.team2.name) return;
+        const recentPayload = results[idx * 2];
+        const finPayload = results[idx * 2 + 1];
+        const recentRows = recentPayload && Array.isArray(recentPayload.results) ? recentPayload.results : [];
+        const finRows = finPayload && Array.isArray(finPayload.results) ? finPayload.results : [];
+        if ((recentPayload && Array.isArray(recentPayload.results)) || (finPayload && Array.isArray(finPayload.results))) {
+          anyOk = true;
+        }
+
+        // 1) Process finished matches for Auto-Glicko strictly inside d.scope
+        const allFin = []
+          .concat(finRows)
+          .concat(recentRows.filter(function (m) { return m && m.status === 'finished'; }))
+          .filter(function (m) { return m && Number(m.discipline_id) === d.id && m.winner_team_id && m.team1 && m.team2 && m.team1.name && m.team2.name; })
+          .sort(function (a, b) {
+            return new Date(a.end_date || a.start_date || 0) - new Date(b.end_date || b.start_date || 0);
+          });
+
+        allFin.forEach(function (m) {
+          const endMs = new Date(m.end_date || m.start_date || 0).getTime();
+          if (!isFinite(endMs) || endMs < minFinishedMs) return;
+          if (m.team1.rank) setTeamRankHint(m.team1.name, m.team1.rank, d.scope);
+          if (m.team2.rank) setTeamRankHint(m.team2.name, m.team2.rank, d.scope);
+          const team1Won = Number(m.winner_team_id) === Number(m.team1.id || m.team1_id);
+          if (applyMatchResult('bo3_fin_' + d.scope + '_' + m.id, m.team1.name, m.team2.name, team1Won, baseLookupFn, d.scope)) {
+            out.finishedProcessed++;
+          }
+        });
+
+        // 2) Keep only REAL current/upcoming matches within [-12h, +60d] for display
+        recentRows.forEach(function (m) {
+          if (!m || Number(m.discipline_id) !== d.id) return;
+          if (m.status !== 'current' && m.status !== 'upcoming') return;
+          if (!m.team1 || !m.team2 || !m.team1.name || !m.team2.name) return;
+          if (seenCard.has(m.id)) return;
+          const startMs = m.start_date ? new Date(m.start_date).getTime() : NaN;
+          if (!isFinite(startMs) || startMs < minUpcomingMs || startMs > maxUpcomingMs) return;
+
           const t1 = m.team1.name.trim();
           const t2 = m.team2.name.trim();
           if (!t1 || !t2 || t1.toUpperCase() === 'TBD' || t2.toUpperCase() === 'TBD') return;
-          if (m.team1.rank) setTeamRankHint(t1, m.team1.rank);
-          if (m.team2.rank) setTeamRankHint(t2, m.team2.rank);
+          seenCard.add(m.id);
+
+          if (m.team1.rank) setTeamRankHint(t1, m.team1.rank, d.scope);
+          if (m.team2.rank) setTeamRankHint(t2, m.team2.rank, d.scope);
           const bo = Number(m.bo_type) || 3;
           const isLive = m.status === 'current';
           const tourney = (m.tournament && m.tournament.name) ? m.tournament.name : (d.league + ' Match');
@@ -294,25 +365,7 @@
         });
       });
 
-      const finPayload = results[disciplines.length];
-      const finRows = finPayload && Array.isArray(finPayload.results) ? finPayload.results : [];
-      if (finRows.length) {
-        anyOk = true;
-        const sortedFin = finRows.slice().sort(function (a, b) {
-          return new Date(a.end_date || a.start_date || 0) - new Date(b.end_date || b.start_date || 0);
-        });
-        sortedFin.forEach(function (m) {
-          if (!m || !m.team1 || !m.team2 || !m.team1.name || !m.team2.name || !m.winner_team_id) return;
-          if (m.team1.rank) setTeamRankHint(m.team1.name, m.team1.rank);
-          if (m.team2.rank) setTeamRankHint(m.team2.name, m.team2.rank);
-          const team1Won = Number(m.winner_team_id) === Number(m.team1.id || m.team1_id);
-          if (applyMatchResult('bo3_fin_' + m.id, m.team1.name, m.team2.name, team1Won, baseLookupFn)) {
-            out.finishedProcessed++;
-          }
-        });
-        if (out.finishedProcessed > 0) persistGlicko();
-      }
-
+      if (out.finishedProcessed > 0) persistGlicko();
       out.ok = anyOk;
       return out;
     } catch (e) {
@@ -558,6 +611,8 @@
 
   global.EdgeOSEsportsQuant = {
     getDynamicOrBase: getDynamicOrBase,
+    scopedKey: scopedKey,
+    isSubRosterMismatch: isSubRosterMismatch,
     setTeamRankHint: setTeamRankHint,
     rankToGlicko: rankToGlicko,
     applyMatchResult: applyMatchResult,

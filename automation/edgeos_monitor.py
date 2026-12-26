@@ -1,73 +1,79 @@
 #!/usr/bin/env python3
 """
-EdgeOS v4.0 24/7 Full Sports & Esports Quant Alert Scanner
-Zero-dependency Python 3 monitor implementing EdgeOS v4.0 math:
-  - Live ESPN Standings net rating + Pythagorean expectation (11 leagues)
-  - Stern Gaussian score diffusion (NBA, NCAAB, WNBA, NCAAW, NFL, NCAAF, MLB)
-  - Skellam-Poisson remaining-time convolution (NHL, 8 Soccer leagues)
-  - Tennis log-rank Elo Markov set DP (ATP/WTA) & UFC Bayes W-L + exp model
-  - ESPN DraftKings moneylines + opening-to-current steam + 3-way soccer de-vig
-  - Adverse-selection Trap Risk Guard (reverse steam >= 6% vs model pick)
-  - BO3.gg CS2/VAL/LoL/Dota2 finished Auto-Glicko & world-rank Elo seeding
-  - OpenDota top-300 /api/teams baseline + proMatches + heroStats + live 5v5 draft
-  - Riot LoL Esports live/schedule + Polymarket Games & Rainbow Six Siege
+EdgeOS v4.1 24/7 Max-Accuracy Full Sports & Esports Quant Scanner
+Zero-dependency Python 3 monitor implementing EdgeOS v4.1 calibration:
+  - Daily ?dates=YYYYMMDD rollover for NBA/NCAAB/WNBA/NCAAW/NHL/MLB
+  - Live ESPN Standings net rating + Pythagorean (0% stale priors when gp>=6)
+  - European Soccer Club-Tier Bayesian prior + shrunk Skellam-Poisson
+  - Concurrent ESPN /summary Deep Intel (BPI/FPI predictor + Out injury counts)
+  - College SOS fix (65% FPI/BPI + 35% Stern for NCAAF/NCAAB/NCAAW)
+  - DraftKings moneylines + pregame close-vs-open steam + 3-way soccer de-vig
+  - Outlier Guard (|quant - mkt| >= 18%) & Reverse-Steam / Injury Trap Guard
+  - Consensus Lock & Clean Value bet tiering
+  - Verified 2026 BO3.gg CS2/VAL/LoL/Dota2 + game-scoped Glicko-2 + Academy guard
+  - OpenDota top-300 /api/teams (DOTA2-only) + proMatches + heroStats + live
+  - Polymarket dedicated esports tags (dota-2, cs2, valorant, r6, esports)
 
 Alerts: stdout/Markdown digest, Telegram Bot, and/or Discord Webhook.
 """
 
 import argparse
+import concurrent.futures
 import json
 import math
 import os
+import re
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 RIOT_API_KEY = "0TvQnueqKa5mxJntVWt0w4LpLfEkrV1Ta8rQBb9Z"
 STATE_TTL_SEC = 48 * 3600
+SUB_ROSTER_RE = re.compile(r"\b(academy|young|junior|youth|challengers|rising|prodigy|next|fe|women|female|2|b)\b", re.I)
 
 SPORTS_PRIOR = {
-    # NBA
-    "oklahoma city thunder": 7.5, "cleveland cavaliers": 6.8, "boston celtics": 6.4,
-    "new york knicks": 4.8, "houston rockets": 4.6, "denver nuggets": 4.4,
-    "dallas mavericks": 3.5, "philadelphia 76ers": 3.4, "memphis grizzlies": 3.2,
-    "phoenix suns": 2.8, "los angeles lakers": 2.5, "san antonio spurs": 2.2,
-    "minnesota timberwolves": 2.6, "indiana pacers": 2.1, "orlando magic": 1.8,
-    "milwaukee bucks": 1.5, "golden state warriors": 1.2, "miami heat": 0.9,
-    "la clippers": 0.5, "sacramento kings": 0.4, "atlanta hawks": 0.2,
-    "chicago bulls": -0.8, "portland trail blazers": -1.4, "detroit pistons": -1.5,
-    "toronto raptors": -2.8, "brooklyn nets": -3.2, "charlotte hornets": -3.5,
-    "new orleans pelicans": -3.8, "utah jazz": -5.6, "washington wizards": -7.2,
-    # NFL
-    "kansas city chiefs": 5.4, "buffalo bills": 5.8, "detroit lions": 6.2,
-    "philadelphia eagles": 5.2, "baltimore ravens": 4.8, "minnesota vikings": 3.6,
-    "green bay packers": 3.5, "pittsburgh steelers": 2.8, "san francisco 49ers": 2.4,
-    "los angeles rams": 2.0, "seattle seahawks": 1.8, "los angeles chargers": 2.2,
-    "houston texans": 2.1, "denver broncos": 1.9, "tampa bay buccaneers": 1.4,
-    "washington commanders": 1.5, "cincinnati bengals": 0.8, "atlanta falcons": 0.2,
-    "miami dolphins": -0.4, "dallas cowboys": -0.8, "indianapolis colts": -1.0,
-    "arizona cardinals": -1.2, "chicago bears": -2.1, "new orleans saints": -2.4,
-    "new york jets": -3.0, "new england patriots": -3.4, "cleveland browns": -3.8,
-    "jacksonville jaguars": -3.6, "las vegas raiders": -4.2, "tennessee titans": -4.0,
-    "carolina panthers": -4.4, "new york giants": -4.8,
+    # Fallback only when live standings have gp < 6
+    "oklahoma city thunder": 4.5, "boston celtics": 4.0, "cleveland cavaliers": 3.5,
+    "kansas city chiefs": 3.5, "buffalo bills": 4.0, "detroit lions": 4.5,
+    "philadelphia eagles": 4.0, "baltimore ravens": 3.5,
 }
 
+SOCCER_CLUB_PRIOR = {
+    "liverpool": 0.75, "manchester city": 0.80, "arsenal": 0.72, "chelsea": 0.42,
+    "tottenham hotspur": 0.30, "aston villa": 0.32, "newcastle united": 0.38,
+    "brighton & hove albion": 0.22, "brighton": 0.22, "manchester united": 0.25,
+    "real madrid": 0.85, "barcelona": 0.82, "atletico madrid": 0.55,
+    "bayern munich": 0.90, "bayer leverkusen": 0.58, "borussia dortmund": 0.45,
+    "paris saint-germain": 0.90, "inter milan": 0.72, "internazionale": 0.72,
+    "napoli": 0.55, "ac milan": 0.48, "juventus": 0.50, "atalanta": 0.48,
+    "olympique de marseille": 0.35, "marseille": 0.35, "monaco": 0.38, "lille": 0.32,
+}
+
+# Strictly game-scoped static Glicko-2 priors (ZERO cross-game pollution!)
 GLICKO_DB = {
     # LoL
-    "bilibili gaming": (1810, 44), "blg": (1810, 44), "gen.g": (1795, 44),
-    "t1": (1762, 46), "hanwha life": (1750, 48), "invictus gaming": (1738, 52),
-    "top esports": (1720, 52), "dplus kia": (1715, 52), "jd gaming": (1710, 54),
-    "karmine corp": (1695, 55), "g2 esports": (1685, 54), "flyquest": (1678, 56),
-    "team liquid": (1672, 58), "cloud9": (1650, 60),
-    # MLBB / CS2 / VALORANT / Dota 2
-    "onic ph": (1775, 48), "aurora gaming ph": (1785, 45), "team spirit": (1765, 48),
-    "team falcons": (1760, 50), "natus vincere": (1765, 48), "navi": (1765, 48),
-    "faze clan": (1720, 52), "mouz": (1715, 52), "tundra esports": (1735, 54),
-    "gaimin gladiators": (1720, 55), "betboom team": (1710, 56), "xtreme gaming": (1705, 56),
-    "vitality": (1770, 48), "fnatic": (1710, 54), "sentinels": (1705, 58),
-    "paper rex": (1695, 60), "team heretics": (1725, 55), "edward gaming": (1735, 56),
+    "LOL:bilibili gaming": (1810.0, 44.0), "LOL:blg": (1810.0, 44.0), "LOL:gen.g": (1795.0, 44.0),
+    "LOL:t1": (1762.0, 46.0), "LOL:hanwha life": (1750.0, 48.0), "LOL:invictus gaming": (1738.0, 52.0),
+    "LOL:top esports": (1720.0, 52.0), "LOL:dplus kia": (1715.0, 52.0), "LOL:jd gaming": (1710.0, 54.0),
+    "LOL:karmine corp": (1695.0, 55.0), "LOL:g2 esports": (1685.0, 54.0), "LOL:flyquest": (1678.0, 56.0),
+    "LOL:team liquid": (1672.0, 58.0), "LOL:cloud9": (1650.0, 60.0), "LOL:team vitality": (1645.0, 62.0),
+    # MLBB
+    "MLBB:onic ph": (1775.0, 48.0), "MLBB:aurora gaming ph": (1785.0, 45.0),
+    "MLBB:team liquid ph": (1760.0, 50.0), "MLBB:falcons ap bren": (1745.0, 52.0),
+    # CS2
+    "CS2:team spirit": (1765.0, 48.0), "CS2:team vitality": (1770.0, 48.0), "CS2:vitality": (1770.0, 48.0),
+    "CS2:natus vincere": (1760.0, 48.0), "CS2:faze clan": (1715.0, 52.0), "CS2:mouz": (1725.0, 52.0),
+    "CS2:g2 esports": (1720.0, 52.0), "CS2:furia": (1695.0, 56.0), "CS2:team falcons": (1710.0, 55.0),
+    # VALORANT
+    "VALORANT:fnatic": (1725.0, 52.0), "VALORANT:sentinels": (1710.0, 56.0), "VALORANT:paper rex": (1700.0, 58.0),
+    "VALORANT:team heretics": (1735.0, 52.0), "VALORANT:edward gaming": (1740.0, 54.0), "VALORANT:gen.g": (1730.0, 54.0),
+    "VALORANT:fut esports": (1685.0, 58.0),
+    # Dota 2
+    "DOTA2:team spirit": (1765.0, 48.0), "DOTA2:team falcons": (1760.0, 50.0), "DOTA2:tundra esports": (1735.0, 54.0),
+    "DOTA2:gaimin gladiators": (1715.0, 56.0), "DOTA2:betboom team": (1715.0, 55.0), "DOTA2:xtreme gaming": (1705.0, 56.0),
+    "DOTA2:parivision": (1720.0, 55.0), "DOTA2:natus vincere": (1670.0, 62.0), "DOTA2:yellow submarine": (1615.0, 68.0),
 }
 
 ESPN_STANDINGS = {
@@ -91,26 +97,29 @@ PYTH_EXP = {
     "Ligue1": 1.50, "UCL": 1.50, "UEL": 1.50, "MLS": 1.50,
 }
 
+# (league, scoreboard_url, sport_path, is_daily_rollover)
 ESPN_LEAGUES = [
-    ("NBA", "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard"),
-    ("NCAAB", "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard"),
-    ("WNBA", "https://site.api.espn.com/apis/site/v2/sports/basketball/wnba/scoreboard"),
-    ("NCAAW", "https://site.api.espn.com/apis/site/v2/sports/basketball/womens-college-basketball/scoreboard"),
-    ("NFL", "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard"),
-    ("NCAAF", "https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard"),
-    ("NHL", "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/scoreboard"),
-    ("MLB", "https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/scoreboard"),
-    ("EPL", "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard"),
-    ("LaLiga", "https://site.api.espn.com/apis/site/v2/sports/soccer/esp.1/scoreboard"),
-    ("SerieA", "https://site.api.espn.com/apis/site/v2/sports/soccer/ita.1/scoreboard"),
-    ("Bundesliga", "https://site.api.espn.com/apis/site/v2/sports/soccer/ger.1/scoreboard"),
-    ("Ligue1", "https://site.api.espn.com/apis/site/v2/sports/soccer/fra.1/scoreboard"),
-    ("UCL", "https://site.api.espn.com/apis/site/v2/sports/soccer/uefa.champions/scoreboard"),
-    ("UEL", "https://site.api.espn.com/apis/site/v2/sports/soccer/uefa.europa/scoreboard"),
-    ("MLS", "https://site.api.espn.com/apis/site/v2/sports/soccer/usa.1/scoreboard"),
+    ("NBA", "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard", "basketball/nba", True),
+    ("NCAAB", "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard", "basketball/mens-college-basketball", True),
+    ("WNBA", "https://site.api.espn.com/apis/site/v2/sports/basketball/wnba/scoreboard", "basketball/wnba", True),
+    ("NCAAW", "https://site.api.espn.com/apis/site/v2/sports/basketball/womens-college-basketball/scoreboard", "basketball/womens-college-basketball", True),
+    ("NFL", "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard", "football/nfl", False),
+    ("NCAAF", "https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard", "football/college-football", False),
+    ("NHL", "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/scoreboard", "hockey/nhl", True),
+    ("MLB", "https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/scoreboard", "baseball/mlb", True),
+    ("EPL", "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard", "soccer/eng.1", False),
+    ("LaLiga", "https://site.api.espn.com/apis/site/v2/sports/soccer/esp.1/scoreboard", "soccer/esp.1", False),
+    ("SerieA", "https://site.api.espn.com/apis/site/v2/sports/soccer/ita.1/scoreboard", "soccer/ita.1", False),
+    ("Bundesliga", "https://site.api.espn.com/apis/site/v2/sports/soccer/ger.1/scoreboard", "soccer/ger.1", False),
+    ("Ligue1", "https://site.api.espn.com/apis/site/v2/sports/soccer/fra.1/scoreboard", "soccer/fra.1", False),
+    ("UCL", "https://site.api.espn.com/apis/site/v2/sports/soccer/uefa.champions/scoreboard", "soccer/uefa.champions", False),
+    ("UEL", "https://site.api.espn.com/apis/site/v2/sports/soccer/uefa.europa/scoreboard", "soccer/uefa.europa", False),
+    ("MLS", "https://site.api.espn.com/apis/site/v2/sports/soccer/usa.1/scoreboard", "soccer/usa.1", False),
 ]
 
 SOCCER_LEAGUES = {"EPL", "LaLiga", "SerieA", "Bundesliga", "Ligue1", "UCL", "UEL", "MLS"}
+COLLEGE_LEAGUES = {"NCAAF", "NCAAB", "NCAAW"}
+INTEL_LEAGUES = {"NBA", "NFL", "NCAAF", "NCAAB", "NHL"}
 BO3_DISCIPLINES = [(1, "CS2"), (2, "VALORANT"), (3, "LOL"), (4, "DOTA2")]
 
 
@@ -131,6 +140,27 @@ def logit(p: float) -> float:
 
 def inv_logit(z: float) -> float:
     return 1.0 / (1.0 + math.exp(-max(-30.0, min(30.0, z))))
+
+
+def norm_game(game: str) -> str:
+    g = str(game or "GEN").upper().strip()
+    if g in ("LCK", "LPL", "LEC", "LCS", "INTL", "TIER-2", "LOL"):
+        return "LOL"
+    if g in ("DOTA", "DOTA2", "DOTA 2"):
+        return "DOTA2"
+    if g in ("CS", "CS2", "CSGO"):
+        return "CS2"
+    if g in ("VAL", "VALORANT"):
+        return "VALORANT"
+    if g in ("MLBB", "MPL"):
+        return "MLBB"
+    if g in ("R6", "RAINBOW6", "RAINBOW SIX"):
+        return "R6"
+    return g or "GEN"
+
+
+def is_sub_roster_mismatch(a: str, b: str) -> bool:
+    return bool(SUB_ROSTER_RE.search(str(a or ""))) != bool(SUB_ROSTER_RE.search(str(b or "")))
 
 
 def american_to_prob(val):
@@ -257,41 +287,63 @@ def lookup_sports_prior(name: str) -> float:
     return 0.0
 
 
-def lookup_glicko(name: str):
+def lookup_soccer_club_prior(name: str) -> float:
     k = (name or "").lower().strip()
-    if k in GLICKO_DB:
-        return GLICKO_DB[k], True
+    if not k:
+        return 0.0
+    if k in SOCCER_CLUB_PRIOR:
+        return SOCCER_CLUB_PRIOR[k]
+    if len(k) >= 5:
+        for club, val in SOCCER_CLUB_PRIOR.items():
+            if len(club) >= 5 and (club in k or k in club):
+                return val
+    return 0.0
+
+
+def lookup_glicko(name: str, game: str = "GEN"):
+    scope = norm_game(game)
+    k = (name or "").lower().strip()
+    if not k:
+        return (1550.0, 115.0), False
+    exact_key = f"{scope}:{k}"
+    if exact_key in GLICKO_DB:
+        return GLICKO_DB[exact_key], True
+    prefix = f"{scope}:"
     if len(k) >= 4:
-        for team, val in GLICKO_DB.items():
-            if len(team) >= 4 and (team in k or k in team):
+        for full_k, val in GLICKO_DB.items():
+            if not full_k.startswith(prefix):
+                continue
+            team = full_k[len(prefix):]
+            if len(team) >= 4 and not is_sub_roster_mismatch(k, team) and (team in k or k in team):
                 return val, True
     return (1550.0, 115.0), False
 
 
-def glicko_win_prob(team_a: str, team_b: str):
-    (ra, rda), known_a = lookup_glicko(team_a)
-    (rb, rdb), known_b = lookup_glicko(team_b)
+def glicko_win_prob(team_a: str, team_b: str, game: str = "GEN"):
+    (ra, rda), known_a = lookup_glicko(team_a, game)
+    (rb, rdb), known_b = lookup_glicko(team_b, game)
     comb_rd = math.sqrt(rda * rda + rdb * rdb)
     g_phi = 1.0 / math.sqrt(1.0 + (3.0 * ((comb_rd / 173.7178) ** 2)) / (math.pi ** 2))
     p_a = clamp_prob(1.0 / (1.0 + math.exp(-g_phi * ((ra - rb) / 173.7178))))
     return p_a, (known_a or known_b)
 
 
-def apply_glicko_result(winner: str, loser: str):
+def apply_glicko_result(winner: str, loser: str, game: str = "GEN"):
+    scope = norm_game(game)
     rn, dn = (winner or "").lower().strip(), (loser or "").lower().strip()
     if not rn or not dn or rn == dn:
         return
     q_const = math.log(10) / 400.0
-    (ra, rda), _ = lookup_glicko(rn)
-    (rb, rdb), _ = lookup_glicko(dn)
+    (ra, rda), _ = lookup_glicko(rn, scope)
+    (rb, rdb), _ = lookup_glicko(dn, scope)
     gb = 1.0 / math.sqrt(1.0 + (3.0 * (q_const ** 2) * (rdb ** 2)) / (math.pi ** 2))
     ga = 1.0 / math.sqrt(1.0 + (3.0 * (q_const ** 2) * (rda ** 2)) / (math.pi ** 2))
     ea = 1.0 / (1.0 + 10.0 ** ((-gb * (ra - rb)) / 400.0))
     eb = 1.0 - ea
     inv_a = (1.0 / (rda ** 2)) + (q_const ** 2) * (gb ** 2) * ea * (1.0 - ea)
     inv_b = (1.0 / (rdb ** 2)) + (q_const ** 2) * (ga ** 2) * eb * (1.0 - eb)
-    GLICKO_DB[rn] = (round(ra + (q_const / inv_a) * gb * (1.0 - ea), 1), max(38.0, min(130.0, math.sqrt(1.0 / inv_a))))
-    GLICKO_DB[dn] = (round(rb + (q_const / inv_b) * ga * (0.0 - eb), 1), max(38.0, min(130.0, math.sqrt(1.0 / inv_b))))
+    GLICKO_DB[f"{scope}:{rn}"] = (round(ra + (q_const / inv_a) * gb * (1.0 - ea), 1), max(38.0, min(130.0, math.sqrt(1.0 / inv_a))))
+    GLICKO_DB[f"{scope}:{dn}"] = (round(rb + (q_const / inv_b) * ga * (0.0 - eb), 1), max(38.0, min(130.0, math.sqrt(1.0 / inv_b))))
 
 
 def compute_kelly_ev(model_p: float, market_p):
@@ -306,8 +358,8 @@ def compute_kelly_ev(model_p: float, market_p):
 
 # ==================== HTTP & FETCHERS ====================
 
-def http_get_json(url: str, headers=None, timeout: int = 10):
-    req_headers = {"User-Agent": "EdgeOS-Monitor/4.0", "Accept": "application/json"}
+def http_get_json(url: str, headers=None, timeout: int = 8):
+    req_headers = {"User-Agent": "EdgeOS-Monitor/4.1", "Accept": "application/json"}
     if headers:
         req_headers.update(headers)
     req = urllib.request.Request(url, headers=req_headers)
@@ -325,7 +377,7 @@ def http_post_json(url: str, payload: dict, timeout: int = 10) -> bool:
     req = urllib.request.Request(
         url,
         data=data,
-        headers={"Content-Type": "application/json", "User-Agent": "EdgeOS-Monitor/4.0"},
+        headers={"Content-Type": "application/json", "User-Agent": "EdgeOS-Monitor/4.1"},
         method="POST",
     )
     try:
@@ -348,7 +400,7 @@ def collect_standing_entries(node, out: list):
 def sync_espn_standings() -> dict:
     db = {}
     for lg, url in ESPN_STANDINGS.items():
-        data = http_get_json(url)
+        data = http_get_json(url, timeout=7)
         if not data:
             continue
         raw_entries = []
@@ -436,8 +488,52 @@ def parse_espn_odds(comp: dict, is_soccer: bool):
         "steam_a": steam_a,
         "spread": o.get("spread"),
         "ou": o.get("overUnder"),
+        "details": o.get("details") or "",
         "book": (o.get("provider") or {}).get("name") or "ESPN Odds",
     }
+
+
+def fetch_espn_intel(sport_path: str, event_id: str) -> dict:
+    url = f"https://site.api.espn.com/apis/site/v2/sports/{sport_path}/summary?event={event_id}"
+    sm = http_get_json(url, timeout=6)
+    if not sm:
+        return {}
+    pred_home = None
+    pred = sm.get("predictor") or {}
+    hp = (pred.get("homeTeam") or {}).get("gameProjection")
+    ap = (pred.get("awayTeam") or {}).get("gameProjection")
+    try:
+        hp_f, ap_f = float(hp), float(ap)
+        if hp_f + ap_f > 50:
+            pred_home = clamp_prob(hp_f / (hp_f + ap_f))
+    except Exception:
+        pass
+
+    inj_out = {}
+    for blk in sm.get("injuries") or []:
+        tname = ((blk.get("team") or {}).get("displayName") or "").lower().strip()
+        if not tname:
+            continue
+        out_names = [
+            ((x.get("athlete") or {}).get("shortName") or (x.get("athlete") or {}).get("displayName") or "Player")
+            for x in (blk.get("injuries") or [])
+            if "out" in str(x.get("status") or "").lower() or "ir" == str(x.get("status") or "").lower()
+        ]
+        inj_out[tname] = out_names
+
+    return {"pred_home": pred_home, "inj_out": inj_out}
+
+
+def lookup_inj_count(inj_map: dict, team_name: str):
+    if not inj_map:
+        return 0, []
+    k = (team_name or "").lower().strip()
+    if k in inj_map:
+        return len(inj_map[k]), inj_map[k]
+    for nm, lst in inj_map.items():
+        if len(k) >= 4 and len(nm) >= 4 and (k in nm or nm in k):
+            return len(lst), lst
+    return 0, []
 
 
 def parse_espn_win_pct(comp: dict) -> float:
@@ -463,6 +559,44 @@ def estimate_remain_frac(league: str, st: dict) -> float:
     if league == "MLB":
         return max(0.05, min(0.95, 1.0 - ((period - 0.5) / 9.0)))
     return 0.30 if period >= 2 else 0.75
+
+
+def parse_iso_utc(s: str):
+    if not s:
+        return None
+    try:
+        return datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+    except Exception:
+        return None
+
+
+def classify_tier(pick_is_a, pick_prob, quant_pa, mkt_pa, mkt_pick_p, pred_home, ev_pct, inj_out, steam_against):
+    divergence = abs(quant_pa - mkt_pa) if mkt_pa is not None else 0.0
+    outlier = bool(mkt_pa is not None and divergence >= 0.18)
+    trap_msgs = []
+    if outlier:
+        trap_msgs.append(f"Model Outlier ({divergence*100:.0f}% gap vs sharp line)")
+    if ev_pct is not None and ev_pct >= 6.0 and inj_out >= 1:
+        trap_msgs.append(f"{inj_out} Out on pick")
+    if ev_pct is not None and ev_pct >= 5.0 and steam_against >= 6.0:
+        trap_msgs.append(f"Steam -{steam_against:.1f}% vs pick")
+    trap_risk = bool(trap_msgs)
+
+    if trap_risk:
+        return "TRAP", -1.0, " · ".join(trap_msgs), outlier
+
+    mkt_same = mkt_pa is not None and ((mkt_pa >= 0.5) == pick_is_a)
+    pred_same = (pred_home is None) or ((pred_home >= 0.5) == pick_is_a)
+    if mkt_same and pred_same and pick_prob >= 0.65 and (mkt_pick_p or 0) >= 0.65 and steam_against < 4.0 and inj_out <= 2:
+        score = 100.0 + pick_prob * 50.0 + (mkt_pick_p or 0) * 50.0 - inj_out * 4.0
+        lbl = "Model + Market" + (" + FPI/BPI" if pred_home is not None else "") + " agree"
+        return "CONSENSUS_LOCK", score, lbl, False
+
+    if mkt_pa is not None and ev_pct is not None and ev_pct >= 2.0 and divergence < 0.18 and steam_against <= 2.0 and inj_out == 0:
+        score = 50.0 + min(20.0, ev_pct * 2.0) + pick_prob * 20.0
+        return "CLEAN_VALUE", score, f"+{ev_pct:.1f}% clean EV, 0 Out", False
+
+    return "STANDARD", pick_prob * 10.0, "", False
 
 
 def fetch_odds_api_map(api_key: str) -> dict:
@@ -496,124 +630,199 @@ def fetch_odds_api_map(api_key: str) -> dict:
     return out
 
 
+def classify_poly_game(title: str, tag_slugs: str):
+    hay = f"{title} {tag_slugs}".lower()
+    if "dota-2" in hay or "dota" in hay:
+        return "DOTA2"
+    if "counter-strike-2" in hay or "counter-strike" in hay or "cs2" in hay:
+        return "CS2"
+    if "valorant" in hay or "vct" in hay:
+        return "VALORANT"
+    if "rainbow-six-siege" in hay or "rainbow six" in hay:
+        return "R6"
+    if "mobile-legends" in hay or "mobile legends" in hay or "mlbb" in hay:
+        return "MLBB"
+    if "league-of-legends" in hay or "league of legends" in hay or "lck" in hay or "lpl" in hay:
+        return "LOL"
+    return None
+
+
 def scan_all_feeds(odds_key: str = "") -> list:
     findings = []
     market_odds = fetch_odds_api_map(odds_key)
     standings_db = sync_espn_standings()
     now_utc = datetime.now(timezone.utc)
+    d0 = now_utc.strftime("%Y%m%d")
+    d1 = (now_utc + timedelta(days=1)).strftime("%Y%m%d")
 
-    # 1. ESPN Sports (16 leagues) + Standings Net Rating + DraftKings Odds/Steam + 3-Way Soccer De-Vig
-    for league, base_url in ESPN_LEAGUES:
-        data = http_get_json(f"{base_url}?_cb={int(time.time()*1000)}")
-        if not data:
-            continue
+    # 1. ESPN Sports (16 leagues, daily rollover ?dates= for daily sports)
+    raw_sports_events = []
+    for league, base_url, sport_path, is_daily in ESPN_LEAGUES:
+        urls = [f"{base_url}?dates={d0}", f"{base_url}?dates={d1}"] if is_daily else [base_url]
+        seen_ev = set()
+        lg_events = []
+        for u in urls:
+            data = http_get_json(u, timeout=7)
+            for ev in (data or {}).get("events") or []:
+                eid = str(ev.get("id") or "")
+                if not eid or eid in seen_ev:
+                    continue
+                st = ((ev.get("status") or {}).get("type") or {}).get("state") or "pre"
+                if st == "post":
+                    continue
+                seen_ev.add(eid)
+                lg_events.append(ev)
+
+        # Fetch /summary intel concurrently for top 12 active/upcoming games with odds in key leagues
+        intel_map = {}
+        if league in INTEL_LEAGUES and lg_events:
+            cands = sorted(
+                lg_events,
+                key=lambda e: (0 if ((e.get("competitions") or [{}])[0].get("odds") or [None])[0] else 1, str(e.get("date") or "")),
+            )[:12]
+            with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
+                futs = {ex.submit(fetch_espn_intel, sport_path, str(e["id"])): str(e["id"]) for e in cands}
+                for fut in concurrent.futures.as_completed(futs):
+                    try:
+                        intel_map[futs[fut]] = fut.result() or {}
+                    except Exception:
+                        pass
+
+        for ev in lg_events:
+            raw_sports_events.append((league, ev, intel_map.get(str(ev["id"]), {})))
+
+    for league, ev, intel in raw_sports_events:
         is_soccer = league in SOCCER_LEAGUES
-        for ev in data.get("events") or []:
-            st = ev.get("status") or {}
-            state = ((st.get("type") or {}).get("state")) or "pre"
-            if state == "post":
-                continue
-            comps = ev.get("competitions") or []
-            if not comps:
-                continue
-            comp = comps[0]
-            competitors = comp.get("competitors") or []
-            if len(competitors) < 2:
-                continue
-            c0, c1 = competitors[0], competitors[1]
-            if c0.get("homeAway") == "away" and c1.get("homeAway") == "home":
-                c0, c1 = c1, c0
-            t0 = (c0.get("team") or {}).get("displayName", "Team A")
-            t1 = (c1.get("team") or {}).get("displayName", "Team B")
-            s0 = int(c0.get("score") or 0) if str(c0.get("score", "")).isdigit() else 0
-            s1 = int(c1.get("score") or 0) if str(c1.get("score", "")).isdigit() else 0
-            wp0, wp1 = parse_espn_win_pct(c0), parse_espn_win_pct(c1)
-            st0 = lookup_standing(standings_db, league, t0)
-            st1 = lookup_standing(standings_db, league, t1)
-            remain = estimate_remain_frac(league, st) if state == "in" else 1.0
+        st = ev.get("status") or {}
+        state = ((st.get("type") or {}).get("state")) or "pre"
+        comps = ev.get("competitions") or []
+        if not comps:
+            continue
+        comp = comps[0]
+        competitors = comp.get("competitors") or []
+        if len(competitors) < 2:
+            continue
+        c0, c1 = competitors[0], competitors[1]
+        if c0.get("homeAway") == "away" and c1.get("homeAway") == "home":
+            c0, c1 = c1, c0
+        t0 = (c0.get("team") or {}).get("displayName", "Team A")
+        t1 = (c1.get("team") or {}).get("displayName", "Team B")
+        s0 = int(c0.get("score") or 0) if str(c0.get("score", "")).isdigit() else 0
+        s1 = int(c1.get("score") or 0) if str(c1.get("score", "")).isdigit() else 0
+        wp0, wp1 = parse_espn_win_pct(c0), parse_espn_win_pct(c1)
+        st0 = lookup_standing(standings_db, league, t0)
+        st1 = lookup_standing(standings_db, league, t1)
+        remain = estimate_remain_frac(league, st) if state == "in" else 1.0
 
-            if league == "NHL" or is_soccer:
-                allow_draw = not (league == "NHL")
-                base_r = 3.05 if league == "NHL" else 1.38
-                hfa_r = 0.18 if league == "NHL" else 0.28
-                if st0 and st1 and st0["gp"] >= 3 and st1["gp"] >= 3 and st0["avg_pf"] > 0 and st1["avg_pf"] > 0:
-                    k_prior = 8.0
-                    reg_pf0 = (st0["avg_pf"] * st0["gp"] + base_r * k_prior) / (st0["gp"] + k_prior)
-                    reg_pa0 = (st0["avg_pa"] * st0["gp"] + base_r * k_prior) / (st0["gp"] + k_prior)
-                    reg_pf1 = (st1["avg_pf"] * st1["gp"] + base_r * k_prior) / (st1["gp"] + k_prior)
-                    reg_pa1 = (st1["avg_pa"] * st1["gp"] + base_r * k_prior) / (st1["gp"] + k_prior)
-                    rate_a = max(0.45, (reg_pf0 + reg_pa1) * 0.5 + hfa_r * 0.5)
-                    rate_b = max(0.45, (reg_pf1 + reg_pa0) * 0.5 - hfa_r * 0.5)
-                else:
-                    rate_a = max(0.45, base_r + hfa_r * 0.5 + (wp0 - wp1) * 0.9)
-                    rate_b = max(0.45, base_r - hfa_r * 0.5 - (wp0 - wp1) * 0.9)
-                p_a, draw_p = poisson_live_win_prob(s0, s1, rate_a, rate_b, remain, allow_draw)
+        inj0_n, inj0_list = lookup_inj_count(intel.get("inj_out"), t0)
+        inj1_n, inj1_list = lookup_inj_count(intel.get("inj_out"), t1)
+        pred_home = intel.get("pred_home")
+        inj_diff = max(-0.14, min(0.14, (inj1_n - inj0_n) * 0.025))
+
+        if league == "NHL" or is_soccer:
+            allow_draw = not (league == "NHL")
+            base_r = 3.05 if league == "NHL" else 1.38
+            hfa_r = 0.18 if league == "NHL" else 0.28
+            club_diff = (lookup_soccer_club_prior(t0) - lookup_soccer_club_prior(t1)) if is_soccer else 0.0
+            if st0 and st1 and st0["gp"] >= 3 and st1["gp"] >= 3 and st0["avg_pf"] > 0 and st1["avg_pf"] > 0:
+                k_prior = 8.0
+                reg_pf0 = (st0["avg_pf"] * st0["gp"] + base_r * k_prior) / (st0["gp"] + k_prior)
+                reg_pa0 = (st0["avg_pa"] * st0["gp"] + base_r * k_prior) / (st0["gp"] + k_prior)
+                reg_pf1 = (st1["avg_pf"] * st1["gp"] + base_r * k_prior) / (st1["gp"] + k_prior)
+                reg_pa1 = (st1["avg_pa"] * st1["gp"] + base_r * k_prior) / (st1["gp"] + k_prior)
+                rate_a = max(0.45, (reg_pf0 + reg_pa1) * 0.5 + hfa_r * 0.5 + club_diff * 0.25 + inj_diff * 1.4)
+                rate_b = max(0.45, (reg_pf1 + reg_pa0) * 0.5 - hfa_r * 0.5 - club_diff * 0.25 - inj_diff * 1.4)
             else:
-                is_fb = league in ("NFL", "NCAAF")
-                is_bb = league == "MLB"
-                sigma = 13.86 if is_fb else (4.3 if is_bb else 12.0)
-                hfa = 2.2 if is_fb else (0.25 if is_bb else 2.6)
-                scale = 22.0 if is_fb else (6.5 if is_bb else 24.0)
+                rate_a = max(0.45, base_r + hfa_r * 0.5 + club_diff * 0.35 + (wp0 - wp1) * 0.9 + inj_diff * 1.4)
+                rate_b = max(0.45, base_r - hfa_r * 0.5 - club_diff * 0.35 - (wp0 - wp1) * 0.9 - inj_diff * 1.4)
+            quant_pa, draw_p = poisson_live_win_prob(s0, s1, rate_a, rate_b, remain, allow_draw)
+        else:
+            is_fb = league in ("NFL", "NCAAF")
+            is_bb = league == "MLB"
+            sigma = 15.8 if league == "NCAAF" else (11.2 if league == "NCAAB" else (13.86 if is_fb else (4.3 if is_bb else 12.0)))
+            hfa = 3.1 if league == "NCAAF" else (3.4 if league == "NCAAB" else (2.2 if is_fb else (0.25 if is_bb else 2.6)))
+            scale = 26.0 if league == "NCAAF" else (22.0 if is_fb else (6.5 if is_bb else 24.0))
+            if st0 and st1 and st0["gp"] >= 6 and st1["gp"] >= 6:
+                min_gp = min(st0["gp"], st1["gp"])
+                w_s = min(1.0, min_gp / (min_gp + 6.0))
+                pre_m = w_s * (0.65 * (st0["diff"] - st1["diff"]) + 0.35 * ((st0["pyth"] - st1["pyth"]) * scale)) + hfa
+            else:
                 elo_m = lookup_sports_prior(t0) - lookup_sports_prior(t1)
-                if st0 and st1 and st0["gp"] >= 3 and st1["gp"] >= 3:
-                    net_m = st0["diff"] - st1["diff"]
-                    pyth_m = (st0["pyth"] - st1["pyth"]) * scale
-                    pre_m = 0.58 * net_m + 0.27 * pyth_m + 0.15 * elo_m + hfa
-                else:
-                    pre_m = 0.5 * ((wp0 - wp1) * scale) + 0.5 * elo_m + hfa
-                p_a = stern_live_win_prob(s0, s1, pre_m, sigma, remain)
-                draw_p = 0.0
+                pre_m = 0.70 * ((wp0 - wp1) * scale) + 0.30 * elo_m + hfa
+            pre_m += inj_diff * sigma * 2.0
+            quant_pa = stern_live_win_prob(s0, s1, pre_m, sigma, remain)
+            if league in COLLEGE_LEAGUES and pred_home is not None:
+                quant_pa = clamp_prob(inv_logit(0.65 * logit(pred_home) + 0.35 * logit(quant_pa)))
+            draw_p = 0.0
 
-            pick_is_a = p_a >= (1.0 - p_a - draw_p)
-            pick_team = t0 if pick_is_a else t1
-            pick_prob = p_a if pick_is_a else clamp_prob(1.0 - p_a - draw_p)
-
-            mkt_p, steam_against = None, 0.0
-            espn_o = parse_espn_odds(comp, is_soccer)
-            if espn_o:
-                if is_soccer and espn_o["raw_d"]:
-                    dv_a, _, dv_b = power_devig_3way(espn_o["raw_a"], espn_o["raw_d"], espn_o["raw_b"])
-                else:
-                    dv_a, dv_b = power_devig(espn_o["raw_a"], espn_o["raw_b"])
-                mkt_p = dv_a if pick_is_a else dv_b
-                steam_against = -espn_o["steam_a"] if pick_is_a else espn_o["steam_a"]
+        mkt_pa, mkt_pb, steam_a = None, None, 0.0
+        espn_o = parse_espn_odds(comp, is_soccer)
+        details_str = ""
+        if espn_o:
+            details_str = espn_o["details"]
+            if is_soccer and espn_o["raw_d"]:
+                dv_a, _, dv_b = power_devig_3way(espn_o["raw_a"], espn_o["raw_d"], espn_o["raw_b"])
             else:
-                k_fwd, k_rev = (t0.lower(), t1.lower()), (t1.lower(), t0.lower())
-                if k_fwd in market_odds:
-                    dv_a, dv_b = power_devig(*market_odds[k_fwd])
-                    mkt_p = dv_a if pick_is_a else dv_b
-                elif k_rev in market_odds:
-                    dv_b, dv_a = power_devig(*market_odds[k_rev])
-                    mkt_p = dv_a if pick_is_a else dv_b
+                dv_a, dv_b = power_devig(espn_o["raw_a"], espn_o["raw_b"])
+            mkt_pa, mkt_pb, steam_a = dv_a, dv_b, espn_o["steam_a"]
+        else:
+            k_fwd, k_rev = (t0.lower(), t1.lower()), (t1.lower(), t0.lower())
+            if k_fwd in market_odds:
+                mkt_pa, mkt_pb = power_devig(*market_odds[k_fwd])
+            elif k_rev in market_odds:
+                mkt_pb, mkt_pa = power_devig(*market_odds[k_rev])
 
-            ev_pct, kelly_pct = compute_kelly_ev(pick_prob, mkt_p)
-            trap_risk = bool(ev_pct is not None and ev_pct >= 5.0 and steam_against >= 6.0)
-            mins_until = None
-            raw_date = ev.get("date")
-            if state == "pre" and raw_date:
-                try:
-                    dt = datetime.fromisoformat(raw_date.replace("Z", "+00:00"))
-                    mins_until = (dt - now_utc).total_seconds() / 60.0
-                except Exception:
-                    pass
+        # Sharp Consensus Blend
+        if mkt_pa is not None and pred_home is not None:
+            final_pa = clamp_prob(inv_logit(0.40 * logit(quant_pa) + 0.40 * logit(mkt_pa) + 0.20 * logit(pred_home)))
+        elif mkt_pa is not None:
+            final_pa = clamp_prob(inv_logit(0.50 * logit(quant_pa) + 0.50 * logit(mkt_pa)))
+        elif pred_home is not None:
+            final_pa = clamp_prob(inv_logit(0.65 * logit(quant_pa) + 0.35 * logit(pred_home)))
+        else:
+            final_pa = quant_pa
 
-            findings.append({
-                "id": f"espn_{league}_{ev.get('id', '')}",
-                "category": "Sports",
-                "league": league,
-                "status": "LIVE" if state == "in" else "UPCOMING",
-                "team_a": t0, "team_b": t1,
-                "score": f"{s0}-{s1}" if state == "in" else "vs",
-                "pick": pick_team, "prob": pick_prob,
-                "market_prob": mkt_p, "ev_pct": ev_pct, "kelly_pct": kelly_pct,
-                "trap_risk": trap_risk,
-                "steam_against": steam_against,
-                "mins_until": mins_until,
-                "detail": ((st.get("type") or {}).get("shortDetail")) or "",
-            })
+        pick_is_a = final_pa >= (1.0 - final_pa - draw_p)
+        pick_team = t0 if pick_is_a else t1
+        pick_prob = final_pa if pick_is_a else clamp_prob(1.0 - final_pa - draw_p)
+        mkt_pick_p = (mkt_pa if pick_is_a else mkt_pb) if mkt_pa is not None else None
+        steam_against = -steam_a if pick_is_a else steam_a
+        inj_out_pick = inj0_n if pick_is_a else inj1_n
+        inj_names_pick = inj0_list if pick_is_a else inj1_list
+        pred_pick_p = (pred_home if pick_is_a else (1.0 - pred_home)) if pred_home is not None else None
+        ev_pct, kelly_pct = compute_kelly_ev(pick_prob, mkt_pick_p)
+
+        tier, tier_score, tier_reason, outlier = classify_tier(
+            pick_is_a, pick_prob, quant_pa, mkt_pa, mkt_pick_p, pred_home, ev_pct, inj_out_pick, steam_against
+        )
+        if outlier:
+            kelly_pct = 0.0
+
+        mins_until = None
+        dt = parse_iso_utc(ev.get("date"))
+        if state == "pre" and dt:
+            mins_until = (dt - now_utc).total_seconds() / 60.0
+
+        findings.append({
+            "id": f"espn_{league}_{ev.get('id', '')}",
+            "category": "Sports", "league": league,
+            "status": "LIVE" if state == "in" else "UPCOMING",
+            "date": str(ev.get("date") or "")[:16],
+            "team_a": t0, "team_b": t1,
+            "score": f"{s0}-{s1}" if state == "in" else "vs",
+            "pick": pick_team, "prob": pick_prob,
+            "quant_prob": quant_pa if pick_is_a else clamp_prob(1.0 - quant_pa - draw_p),
+            "market_prob": mkt_pick_p, "pred_prob": pred_pick_p,
+            "ev_pct": ev_pct, "kelly_pct": kelly_pct,
+            "trap_risk": tier == "TRAP", "outlier": outlier,
+            "bet_tier": tier, "bet_score": tier_score, "bet_reason": tier_reason,
+            "steam_against": steam_against, "inj_out": inj_out_pick,
+            "inj_names": inj_names_pick[:3], "mins_until": mins_until,
+            "detail": details_str or (((st.get("type") or {}).get("shortDetail")) or ""),
+        })
 
     # 1B. ESPN UFC / MMA
-    ufc = http_get_json("https://site.api.espn.com/apis/site/v2/sports/mma/ufc/scoreboard")
+    ufc = http_get_json("https://site.api.espn.com/apis/site/v2/sports/mma/ufc/scoreboard", timeout=7)
     for ev in (ufc or {}).get("events") or []:
         for comp in ev.get("competitions") or []:
             st = ((comp.get("status") or {}).get("type") or {}).get("state") or "pre"
@@ -626,74 +835,43 @@ def scan_all_feeds(odds_key: str = "") -> list:
             n1 = (cs[1].get("athlete") or {}).get("displayName") or "Fighter B"
             r0 = ((cs[0].get("records") or [{}])[0]).get("summary", "")
             r1 = ((cs[1].get("records") or [{}])[0]).get("summary", "")
-            p_a = eval_ufc_prob(r0, r1)
-            pick_is_a = p_a >= 0.5
-            pick_prob = p_a if pick_is_a else (1.0 - p_a)
+            quant_pa = eval_ufc_prob(r0, r1)
             espn_o = parse_espn_odds(comp, False)
-            mkt_p = None
-            if espn_o:
-                dv_a, dv_b = power_devig(espn_o["raw_a"], espn_o["raw_b"])
-                mkt_p = dv_a if pick_is_a else dv_b
-            ev_pct, kelly_pct = compute_kelly_ev(pick_prob, mkt_p)
+            mkt_pa, mkt_pb = (power_devig(espn_o["raw_a"], espn_o["raw_b"]) if espn_o else (None, None))
+            final_pa = clamp_prob(inv_logit(0.50 * logit(quant_pa) + 0.50 * logit(mkt_pa))) if mkt_pa is not None else quant_pa
+            pick_is_a = final_pa >= 0.5
+            pick_prob = final_pa if pick_is_a else (1.0 - final_pa)
+            mkt_pick_p = (mkt_pa if pick_is_a else mkt_pb) if mkt_pa is not None else None
+            ev_pct, kelly_pct = compute_kelly_ev(pick_prob, mkt_pick_p)
+            tier, tier_score, tier_reason, outlier = classify_tier(pick_is_a, pick_prob, quant_pa, mkt_pa, mkt_pick_p, None, ev_pct, 0, 0.0)
             findings.append({
                 "id": f"espn_ufc_{comp.get('id', n0 + '_' + n1)}",
                 "category": "Sports", "league": "UFC",
                 "status": "LIVE" if st == "in" else "UPCOMING",
+                "date": str(comp.get("date") or ev.get("date") or "")[:16],
                 "team_a": n0, "team_b": n1, "score": "vs",
                 "pick": n0 if pick_is_a else n1, "prob": pick_prob,
-                "market_prob": mkt_p, "ev_pct": ev_pct, "kelly_pct": kelly_pct,
-                "trap_risk": False, "steam_against": 0.0, "mins_until": None,
+                "quant_prob": quant_pa if pick_is_a else (1.0 - quant_pa),
+                "market_prob": mkt_pick_p, "pred_prob": None,
+                "ev_pct": ev_pct, "kelly_pct": 0.0 if outlier else kelly_pct,
+                "trap_risk": tier == "TRAP", "outlier": outlier,
+                "bet_tier": tier, "bet_score": tier_score, "bet_reason": tier_reason,
+                "steam_against": 0.0, "inj_out": 0, "inj_names": [], "mins_until": None,
                 "detail": f"{r0} vs {r1}",
             })
 
-    # 1C. ESPN Tennis (ATP & WTA)
-    for tour, t_url in [
-        ("ATP", "https://site.api.espn.com/apis/site/v2/sports/tennis/atp/scoreboard"),
-        ("WTA", "https://site.api.espn.com/apis/site/v2/sports/tennis/wta/scoreboard"),
-    ]:
-        td = http_get_json(t_url)
-        for ev in (td or {}).get("events") or []:
-            for g in ev.get("groupings") or []:
-                for comp in (g.get("competitions") or [])[:15]:
-                    st = ((comp.get("status") or {}).get("type") or {}).get("state") or "pre"
-                    if st == "post":
-                        continue
-                    cs = comp.get("competitors") or []
-                    if len(cs) < 2:
-                        continue
-                    n0 = (cs[0].get("athlete") or {}).get("displayName") or (cs[0].get("roster") or {}).get("displayName") or "Player A"
-                    n1 = (cs[1].get("athlete") or {}).get("displayName") or (cs[1].get("roster") or {}).get("displayName") or "Player B"
-                    rk0 = int((cs[0].get("curatedRank") or {}).get("current") or 0)
-                    rk1 = int((cs[1].get("curatedRank") or {}).get("current") or 0)
-                    s0 = sum(1 for ls in (cs[0].get("linescores") or []) if ls and ls.get("winner"))
-                    s1 = sum(1 for ls in (cs[1].get("linescores") or []) if ls and ls.get("winner"))
-                    p_a = eval_tennis_prob(rk0, rk1, s0, s1, 3)
-                    pick_is_a = p_a >= 0.5
-                    findings.append({
-                        "id": f"espn_{tour.lower()}_{comp.get('id', n0 + '_' + n1)}",
-                        "category": "Sports", "league": f"TENNIS/{tour}",
-                        "status": "LIVE" if st == "in" else "UPCOMING",
-                        "team_a": n0, "team_b": n1,
-                        "score": f"{s0}-{s1}" if st == "in" else "vs",
-                        "pick": n0 if pick_is_a else n1,
-                        "prob": p_a if pick_is_a else (1.0 - p_a),
-                        "market_prob": None, "ev_pct": None, "kelly_pct": 0.0,
-                        "trap_risk": False, "steam_against": 0.0, "mins_until": None,
-                        "detail": f"#{rk0 or 'NR'} vs #{rk1 or 'NR'}",
-                    })
-
-    # 2. Seed OpenDota top-300 teams BEFORE proMatches Auto-Glicko
-    od_teams = http_get_json("https://api.opendota.com/api/teams")
+    # 2. Seed OpenDota top-300 teams STRICTLY under DOTA2: scope
+    od_teams = http_get_json("https://api.opendota.com/api/teams", timeout=8)
     if isinstance(od_teams, list):
         for t in od_teams[:300]:
             nm = (t.get("name") or "").lower().strip()
             rt = float(t.get("rating") or 0)
             if nm and rt > 0:
                 elo = max(1400.0, min(1850.0, 1500.0 + (rt - 1100.0) * 0.55))
-                GLICKO_DB[nm] = (round(elo, 1), 55.0)
+                GLICKO_DB[f"DOTA2:{nm}"] = (round(elo, 1), 55.0)
 
     hero_wr_map = {}
-    hero_stats = http_get_json("https://api.opendota.com/api/heroStats")
+    hero_stats = http_get_json("https://api.opendota.com/api/heroStats", timeout=8)
     if isinstance(hero_stats, list):
         for h in hero_stats:
             hid = h.get("id")
@@ -705,75 +883,88 @@ def scan_all_feeds(odds_key: str = "") -> list:
             wr = max(0.42, min(0.58, (pro_w + 18.0 * pub_wr) / (pro_p + 18.0)))
             hero_wr_map[int(hid)] = (h.get("localized_name", str(hid)), wr)
 
-    pro_matches = http_get_json("https://api.opendota.com/api/proMatches")
+    pro_matches = http_get_json("https://api.opendota.com/api/proMatches", timeout=8)
     if isinstance(pro_matches, list):
         for pm in sorted(pro_matches, key=lambda x: x.get("start_time") or 0):
-            rn, dn = pm.get("radiant_name"), pm.get("dire_name")
-            rw = pm.get("radiant_win")
+            rn, dn, rw = pm.get("radiant_name"), pm.get("dire_name"), pm.get("radiant_win")
             if isinstance(rw, bool) and rn and dn:
-                apply_glicko_result(rn if rw else dn, dn if rw else rn)
+                apply_glicko_result(rn if rw else dn, dn if rw else rn, "DOTA2")
 
-    # 3. BO3.gg Finished Auto-Glicko + Current/Upcoming (CS2, VALORANT, LoL, Dota 2)
+    # 3. BO3.gg Verified 2026 Feed (sort=-id & filter[matches.discipline_id][eq]=1..4)
     seen_ids = {f["id"] for f in findings}
+    min_upcoming = now_utc - timedelta(hours=12)
+    max_upcoming = now_utc + timedelta(days=60)
+    min_finished = now_utc - timedelta(days=90)
+
     for disc_id, lg_code in BO3_DISCIPLINES:
         fin = http_get_json(
-            f"https://api.bo3.gg/api/v1/matches?page[size]=40&sort=-end_date&filter[discipline_id][eq]={disc_id}&filter[status][eq]=finished&with=teams"
+            f"https://api.bo3.gg/api/v1/matches?page[size]=25&sort=-end_date&filter[matches.discipline_id][eq]={disc_id}&filter[matches.status][eq]=finished&with=teams",
+            timeout=7,
         )
-        fin_list = sorted((fin or {}).get("results") or [], key=lambda x: x.get("end_date") or "")
-        for m in fin_list:
-            t1, t2 = m.get("team1") or {}, m.get("team2") or {}
-            n1, n2 = (t1.get("name") or "").strip(), (t2.get("name") or "").strip()
-            wid = m.get("winner_team_id")
-            if not n1 or not n2 or not wid:
+        rec = http_get_json(
+            f"https://api.bo3.gg/api/v1/matches?page[size]=25&sort=-id&filter[matches.discipline_id][eq]={disc_id}&with=teams,tournament",
+            timeout=7,
+        )
+        fin_rows = [
+            m for m in ((fin or {}).get("results") or []) + ((rec or {}).get("results") or [])
+            if m and m.get("discipline_id") == disc_id and m.get("status") == "finished" and m.get("winner_team_id")
+        ]
+        for m in sorted(fin_rows, key=lambda x: str(x.get("end_date") or x.get("start_date") or "")):
+            end_dt = parse_iso_utc(m.get("end_date") or m.get("start_date"))
+            if not end_dt or end_dt < min_finished:
                 continue
-            for nm, rk in ((n1, t1.get("rank") or 0), (n2, t2.get("rank") or 0)):
-                k = nm.lower()
-                if rk and rk > 0 and k not in GLICKO_DB:
-                    GLICKO_DB[k] = (round(rank_to_glicko(int(rk)), 1), 68.0)
-            if wid == t1.get("id"):
-                apply_glicko_result(n1, n2)
-            elif wid == t2.get("id"):
-                apply_glicko_result(n2, n1)
-
-        cur = http_get_json(
-            f"https://api.bo3.gg/api/v1/matches?page[size]=20&filter[discipline_id][eq]={disc_id}&filter[status][in]=current,upcoming&with=teams,tournament"
-        )
-        for m in (cur or {}).get("results") or []:
             t1, t2 = m.get("team1") or {}, m.get("team2") or {}
             n1, n2 = (t1.get("name") or "").strip(), (t2.get("name") or "").strip()
             if not n1 or not n2:
                 continue
             for nm, rk in ((n1, t1.get("rank") or 0), (n2, t2.get("rank") or 0)):
-                if rk and rk > 0:
-                    GLICKO_DB[nm.lower()] = (round(rank_to_glicko(int(rk)), 1), 68.0)
+                sk = f"{lg_code}:{nm.lower()}"
+                if rk and int(rk) > 0 and sk not in GLICKO_DB:
+                    GLICKO_DB[sk] = (round(rank_to_glicko(int(rk)), 1), 68.0)
+            wid = m.get("winner_team_id")
+            if wid == t1.get("id"):
+                apply_glicko_result(n1, n2, lg_code)
+            elif wid == t2.get("id"):
+                apply_glicko_result(n2, n1, lg_code)
+
+        for m in (rec or {}).get("results") or []:
+            if not m or m.get("discipline_id") != disc_id or m.get("status") not in ("current", "upcoming"):
+                continue
+            s_dt = parse_iso_utc(m.get("start_date"))
+            if not s_dt or s_dt < min_upcoming or s_dt > max_upcoming:
+                continue
+            t1, t2 = m.get("team1") or {}, m.get("team2") or {}
+            n1, n2 = (t1.get("name") or "").strip(), (t2.get("name") or "").strip()
+            if not n1 or not n2 or n1.upper() == "TBD" or n2.upper() == "TBD":
+                continue
+            for nm, rk in ((n1, t1.get("rank") or 0), (n2, t2.get("rank") or 0)):
+                if rk and int(rk) > 0:
+                    GLICKO_DB[f"{lg_code}:{nm.lower()}"] = (round(rank_to_glicko(int(rk)), 1), 68.0)
             mid = f"bo3_{lg_code}_{m.get('id', n1 + '_' + n2)}"
             if mid in seen_ids:
                 continue
             seen_ids.add(mid)
-            p_a, _ = glicko_win_prob(n1, n2)
+            p_a, _ = glicko_win_prob(n1, n2, lg_code)
             pick_is_a = p_a >= 0.5
             is_live = m.get("status") == "current"
             tourn = ((m.get("tournament") or {}).get("name")) or lg_code
             findings.append({
-                "id": mid,
-                "category": "LoL" if lg_code == "LOL" else "Esports",
-                "league": lg_code,
+                "id": mid, "category": "LoL" if lg_code == "LOL" else "Esports", "league": lg_code,
                 "status": "LIVE" if is_live else "UPCOMING",
+                "date": str(m.get("start_date") or "")[:16],
                 "team_a": n1, "team_b": n2,
                 "score": f"{m.get('team1_score', 0)}-{m.get('team2_score', 0)}" if is_live else "vs",
-                "pick": n1 if pick_is_a else n2,
-                "prob": p_a if pick_is_a else (1.0 - p_a),
-                "market_prob": None, "ev_pct": None, "kelly_pct": 0.0,
-                "trap_risk": False, "steam_against": 0.0, "mins_until": None,
-                "detail": f"Bo{m.get('bo_type', 3)} · {tourn[:30]}",
+                "pick": n1 if pick_is_a else n2, "prob": p_a if pick_is_a else (1.0 - p_a),
+                "quant_prob": p_a if pick_is_a else (1.0 - p_a),
+                "market_prob": None, "pred_prob": None, "ev_pct": None, "kelly_pct": 0.0,
+                "trap_risk": False, "outlier": False, "bet_tier": "STANDARD", "bet_score": (p_a if pick_is_a else (1 - p_a)) * 10,
+                "bet_reason": "", "steam_against": 0.0, "inj_out": 0, "inj_names": [], "mins_until": None,
+                "detail": f"Bo{m.get('bo_type', 3)} · {tourn[:32]}",
             })
 
-    # 4. Riot LoL Esports (Live + Schedule)
+    # 4. Riot LoL Esports
     for ep in ("getLive", "getSchedule"):
-        data = http_get_json(
-            f"https://esports-api.lolesports.com/persisted/gw/{ep}?hl=en-US&_cb={int(time.time()*1000)}",
-            headers={"x-api-key": RIOT_API_KEY},
-        )
+        data = http_get_json(f"https://esports-api.lolesports.com/persisted/gw/{ep}?hl=en-US", headers={"x-api-key": RIOT_API_KEY}, timeout=7)
         events = (((data or {}).get("data") or {}).get("schedule") or {}).get("events") or []
         for ev in events[:12]:
             if ev.get("state") == "completed":
@@ -789,24 +980,25 @@ def scan_all_feeds(odds_key: str = "") -> list:
             if mid in seen_ids:
                 continue
             seen_ids.add(mid)
-            p_a, _ = glicko_win_prob(t0, t1)
+            p_a, _ = glicko_win_prob(t0, t1, "LOL")
             pick_is_a = p_a >= 0.5
             is_live = ev.get("state") == "inProgress"
             findings.append({
-                "id": mid, "category": "LoL",
-                "league": (ev.get("league") or {}).get("name", "LoL"),
+                "id": mid, "category": "LoL", "league": (ev.get("league") or {}).get("name", "LoL"),
                 "status": "LIVE" if is_live else "UPCOMING",
+                "date": str(ev.get("startTime") or "")[:16],
                 "team_a": t0, "team_b": t1,
                 "score": f"{(teams[0].get('result') or {}).get('gameWins', 0)}-{(teams[1].get('result') or {}).get('gameWins', 0)}" if is_live else "vs",
-                "pick": t0 if pick_is_a else t1,
-                "prob": p_a if pick_is_a else (1.0 - p_a),
-                "market_prob": None, "ev_pct": None, "kelly_pct": 0.0,
-                "trap_risk": False, "steam_against": 0.0, "mins_until": None,
+                "pick": t0 if pick_is_a else t1, "prob": p_a if pick_is_a else (1.0 - p_a),
+                "quant_prob": p_a if pick_is_a else (1.0 - p_a),
+                "market_prob": None, "pred_prob": None, "ev_pct": None, "kelly_pct": 0.0,
+                "trap_risk": False, "outlier": False, "bet_tier": "STANDARD", "bet_score": 0,
+                "bet_reason": "", "steam_against": 0.0, "inj_out": 0, "inj_names": [], "mins_until": None,
                 "detail": f"Bo{(match.get('strategy') or {}).get('count', 3)}",
             })
 
-    # 5. OpenDota Live (Auto-Glicko-2 + Live 5v5 Hero Draft + Gold/Kill Logistic)
-    dota = http_get_json(f"https://api.opendota.com/api/live?_cb={int(time.time()*1000)}")
+    # 5. OpenDota Live (DOTA2-scoped Auto-Glicko + Live 5v5 Hero Draft + Gold/Kill Logistic)
+    dota = http_get_json("https://api.opendota.com/api/live", timeout=8)
     if isinstance(dota, list):
         added = 0
         for g in dota:
@@ -820,7 +1012,7 @@ def scan_all_feeds(odds_key: str = "") -> list:
             gold = int(g.get("radiant_lead") or 0)
             mins = max(3, int(g.get("game_time") or 600) // 60)
             kdiff = int(g.get("radiant_score") or 0) - int(g.get("dire_score") or 0)
-            prior_p, _ = glicko_win_prob(t0, t1)
+            prior_p, _ = glicko_win_prob(t0, t1, "DOTA2")
             z_draft, rad_wr, dire_wr, n_rad, n_dire = 0.0, 0.0, 0.0, 0, 0
             for pl in g.get("players") or []:
                 hid = pl.get("hero_id")
@@ -837,40 +1029,36 @@ def scan_all_feeds(odds_key: str = "") -> list:
             pick_is_a = p_a >= 0.5
             draft_pct = (inv_logit(z_draft) - 0.5) * 100.0
             findings.append({
-                "id": f"dota_{g.get('match_id', added)}",
-                "category": "Esports", "league": "DOTA2", "status": "LIVE",
-                "team_a": t0, "team_b": t1,
-                "score": f"{g.get('radiant_score', 0)}-{g.get('dire_score', 0)}",
-                "pick": t0 if pick_is_a else t1,
-                "prob": p_a if pick_is_a else (1.0 - p_a),
-                "market_prob": None, "ev_pct": None, "kelly_pct": 0.0,
-                "trap_risk": False, "steam_against": 0.0, "mins_until": None,
+                "id": f"dota_{g.get('match_id', added)}", "category": "Esports", "league": "DOTA2",
+                "status": "LIVE", "date": now_utc.strftime("%Y-%m-%dT%H:%M"),
+                "team_a": t0, "team_b": t1, "score": f"{g.get('radiant_score', 0)}-{g.get('dire_score', 0)}",
+                "pick": t0 if pick_is_a else t1, "prob": p_a if pick_is_a else (1.0 - p_a),
+                "quant_prob": p_a if pick_is_a else (1.0 - p_a),
+                "market_prob": None, "pred_prob": None, "ev_pct": None, "kelly_pct": 0.0,
+                "trap_risk": False, "outlier": False, "bet_tier": "STANDARD", "bet_score": 0,
+                "bet_reason": "", "steam_against": 0.0, "inj_out": 0, "inj_names": [], "mins_until": None,
                 "detail": f"{'+' if gold >= 0 else ''}{gold}g @ {mins}m · Draft {'+' if draft_pct >= 0 else ''}{draft_pct:.1f}%",
             })
 
-    # 6. Polymarket All Games + Rainbow Six Siege (limit=50 paged, never limit=100)
+    # 6. Polymarket Dedicated Esports Tags (game-scoped Glicko lookup — zero cross-game pollution!)
     poly_urls = [
-        "https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=games&limit=50&order=volume24hr&ascending=false",
-        "https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=games&limit=50&offset=50&order=volume24hr&ascending=false",
-        "https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=rainbow-six-siege&limit=20",
+        "https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=dota-2&limit=25&order=volume24hr&ascending=false",
+        "https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=counter-strike-2&limit=25&order=volume24hr&ascending=false",
+        "https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=valorant&limit=20&order=volume24hr&ascending=false",
+        "https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=rainbow-six-siege&limit=20&order=volume24hr&ascending=false",
+        "https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=esports&limit=25&order=volume24hr&ascending=false",
     ]
     for p_url in poly_urls:
-        poly = http_get_json(p_url)
+        poly = http_get_json(p_url, timeout=7)
         if not isinstance(poly, list):
             continue
         for ev in poly:
             title = str(ev.get("title") or "")
-            low_title = title.lower()
-            if "more markets" in low_title:
+            if "more markets" in title.lower():
                 continue
             tag_slugs = " ".join(str((tg or {}).get("slug") or "").lower() for tg in (ev.get("tags") or []))
-            hay = f"{low_title} {tag_slugs}"
-            esports_kw = (
-                "esports", "counter-strike-2", "cs2", "counter-strike", "valorant",
-                "dota-2", "dota", "league-of-legends", "rainbow-six-siege", "rainbow six",
-                "mobile-legends", "mlbb", "rocket-league", "call-of-duty", "overwatch", "honor-of-kings",
-            )
-            if not any(kw in hay for kw in esports_kw):
+            game_scope = classify_poly_game(title, tag_slugs)
+            if not game_scope:
                 continue
             mkts = ev.get("markets") or []
             if not mkts:
@@ -891,22 +1079,30 @@ def scan_all_feeds(odds_key: str = "") -> list:
             pid = f"poly_{ev.get('id', t0 + '_' + t1)}"
             if pid in seen_ids:
                 continue
-            p_a, known = glicko_win_prob(t0, t1)
+            quant_pa, known = glicko_win_prob(t0, t1, game_scope)
             if not known:
                 continue
             seen_ids.add(pid)
-            dv_a, dv_b = power_devig(raw_a, raw_b)
-            pick_is_a = p_a >= 0.5
-            pick_prob = p_a if pick_is_a else (1.0 - p_a)
-            mkt_p = dv_a if pick_is_a else dv_b
-            ev_pct, kelly_pct = compute_kelly_ev(pick_prob, mkt_p)
+            mkt_pa, mkt_pb = power_devig(raw_a, raw_b)
+            final_pa = clamp_prob(inv_logit(0.50 * logit(quant_pa) + 0.50 * logit(mkt_pa)))
+            pick_is_a = final_pa >= 0.5
+            pick_prob = final_pa if pick_is_a else (1.0 - final_pa)
+            mkt_pick_p = mkt_pa if pick_is_a else mkt_pb
+            ev_pct, kelly_pct = compute_kelly_ev(pick_prob, mkt_pick_p)
+            tier, tier_score, tier_reason, outlier = classify_tier(pick_is_a, pick_prob, quant_pa, mkt_pa, mkt_pick_p, None, ev_pct, 0, 0.0)
+            vol = float(ev.get("volume24hr") or ev.get("volume") or 0)
             findings.append({
-                "id": pid, "category": "Esports", "league": "Polymarket", "status": "MARKET",
+                "id": pid, "category": "Esports", "league": f"POLY/{game_scope}",
+                "status": "MARKET", "date": str(ev.get("startDate") or "")[:16],
                 "team_a": t0, "team_b": t1, "score": "vs",
                 "pick": t0 if pick_is_a else t1, "prob": pick_prob,
-                "market_prob": mkt_p, "ev_pct": ev_pct, "kelly_pct": kelly_pct,
-                "trap_risk": False, "steam_against": 0.0, "mins_until": None,
-                "detail": title[:60],
+                "quant_prob": quant_pa if pick_is_a else (1.0 - quant_pa),
+                "market_prob": mkt_pick_p, "pred_prob": None,
+                "ev_pct": ev_pct, "kelly_pct": 0.0 if outlier else kelly_pct,
+                "trap_risk": tier == "TRAP", "outlier": outlier,
+                "bet_tier": tier, "bet_score": tier_score, "bet_reason": tier_reason,
+                "steam_against": 0.0, "inj_out": 0, "inj_names": [], "mins_until": None,
+                "detail": f"vol=${vol:,.0f} · {title[:48]}",
             })
 
     return findings
@@ -933,28 +1129,29 @@ def filter_alerts(findings: list, min_conf: float, min_ev: float, state: dict, d
     now = time.time()
     for f in findings:
         reasons = []
-        if f["ev_pct"] is not None and f["ev_pct"] >= min_ev:
-            ev_tag = f"+{f['ev_pct']:.1f}% EV (¼-Kelly {f['kelly_pct']:.1f}%)"
-            if f.get("trap_risk"):
-                ev_tag += f" [TRAP RISK: steam -{f.get('steam_against', 0):.1f}%]"
-            reasons.append(ev_tag)
-        if f["prob"] >= min_conf:
-            reasons.append(f"{f['prob']*100:.1f}% Model Conf")
-        if f["mins_until"] is not None and 0 < f["mins_until"] <= 15:
-            reasons.append(f"Starts in {math.ceil(f['mins_until'])}m")
-        if f["status"] == "LIVE" and not reasons:
-            reasons.append("LIVE")
-
+        if f.get("bet_tier") == "CONSENSUS_LOCK":
+            reasons.append(f"★ CONSENSUS LOCK ({f.get('bet_reason', '')})")
+        elif f.get("bet_tier") == "CLEAN_VALUE":
+            reasons.append(f"★ SHARP VALUE (+{f['ev_pct']:.1f}% EV, ¼-Kelly {f['kelly_pct']:.1f}%)")
+        elif f.get("trap_risk"):
+            continue  # Never push Trap/Outlier fakes as recommended alerts
+        else:
+            if f["ev_pct"] is not None and f["ev_pct"] >= min_ev:
+                reasons.append(f"+{f['ev_pct']:.1f}% EV")
+            if f["prob"] >= min_conf:
+                reasons.append(f"{f['prob']*100:.1f}% Model Conf")
+            if f["mins_until"] is not None and 0 < f["mins_until"] <= 15:
+                reasons.append(f"Starts in {math.ceil(f['mins_until'])}m")
         if not reasons:
             continue
-        dedupe_key = f"{f['id']}:{f['pick']}:{f['status']}"
+        dedupe_key = f"{f['id']}:{f['pick']}:{f['bet_tier']}"
         if not digest and dedupe_key in state:
             continue
         alerts.append((dedupe_key, reasons, f))
         if not digest:
             state[dedupe_key] = now
 
-    alerts.sort(key=lambda x: ((x[2]["ev_pct"] or -99.0), x[2]["prob"]), reverse=True)
+    alerts.sort(key=lambda x: (x[2].get("bet_score", 0.0), x[2]["prob"]), reverse=True)
     return alerts
 
 
@@ -964,22 +1161,35 @@ def format_markdown(findings: list, alerts: list) -> str:
     for f in findings:
         by_league[f["league"]] = by_league.get(f["league"], 0) + 1
     cov = ", ".join(f"{k}:{v}" for k, v in sorted(by_league.items(), key=lambda kv: -kv[1]))
+    locks = sorted([f for f in findings if f.get("bet_tier") == "CONSENSUS_LOCK"], key=lambda x: x.get("bet_score", 0), reverse=True)
+    values = sorted([f for f in findings if f.get("bet_tier") == "CLEAN_VALUE"], key=lambda x: x.get("ev_pct", 0), reverse=True)
+    traps = [f for f in findings if f.get("trap_risk")]
+
     lines = [
-        f"### EdgeOS v4.0 Quant Scan ({ts})",
-        f"Scanned **{len(findings)}** live/upcoming matches · **{len(alerts)}** signals",
+        f"### EdgeOS v4.1 Max-Accuracy Scan ({ts})",
+        f"Scanned **{len(findings)}** live/upcoming matches · **{len(locks)}** Consensus Locks · **{len(values)}** Clean Value · **{len(traps)}** Traps Filtered",
         f"Coverage: {cov}" if cov else "Coverage: none",
     ]
-    if not alerts:
-        lines.append("\nNo new high-confidence or +EV alerts right now.")
-        return "\n".join(lines)
-    lines.append("")
-    for _, reasons, f in alerts[:20]:
-        tag = " · ".join(reasons)
-        mkt_str = f" vs Mkt {f['market_prob']*100:.1f}%" if f["market_prob"] else ""
-        lines.append(
-            f"- **[{f['league']} · {f['status']}]** {f['team_a']} {f['score']} {f['team_b']} → "
-            f"**Pick: {f['pick']}** ({f['prob']*100:.1f}%{mkt_str}) — _{tag}_"
-        )
+    if locks:
+        lines.append("\n#### 🏆 Top Consensus Locks (Model + Market + FPI/BPI Agree)")
+        for f in locks[:12]:
+            p_str = f" | FPI/BPI {f['pred_prob']*100:.1f}%" if f.get("pred_prob") is not None else ""
+            inj_str = f" | Out:{f['inj_out']}" if f.get("inj_out") else ""
+            lines.append(
+                f"- **[{f['league']} · {f['date']}]** {f['team_a']} {f['score']} {f['team_b']} → "
+                f"**{f['pick']}** (Consensus {f['prob']*100:.1f}% | Mkt {f['market_prob']*100:.1f}%{p_str}{inj_str})"
+            )
+    if values:
+        lines.append("\n#### 🎯 Cleanest Sharp Value (+EV, 0 Out, No Traps)")
+        for f in values[:10]:
+            lines.append(
+                f"- **[{f['league']} · {f['date']}]** {f['team_a']} {f['score']} {f['team_b']} → "
+                f"**{f['pick']}** ({f['prob']*100:.1f}% vs Mkt {f['market_prob']*100:.1f}%, **+{f['ev_pct']:.1f}% EV**, ¼-Kelly {f['kelly_pct']:.1f}%)"
+            )
+    if traps:
+        lines.append("\n#### ⚠️ Filtered Traps / Outliers (Do NOT blindly bet)")
+        for f in traps[:8]:
+            lines.append(f"- [{f['league']}] {f['team_a']} vs {f['team_b']} ({f['pick']}): _{f.get('bet_reason', '')}_")
     return "\n".join(lines)
 
 
@@ -1002,7 +1212,7 @@ def send_discord(text: str):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="EdgeOS v4.0 24/7 Quant Alert Scanner")
+    parser = argparse.ArgumentParser(description="EdgeOS v4.1 24/7 Max-Accuracy Quant Scanner")
     parser.add_argument("--min-conf", type=float, default=0.65, help="Min model win prob for Strong Pick (default 0.65)")
     parser.add_argument("--min-ev", type=float, default=4.0, help="Min EV%% for Value Edge alert (default 4.0)")
     parser.add_argument("--state-file", default=os.path.join(os.path.dirname(__file__), ".edgeos_state.json"))
@@ -1019,7 +1229,7 @@ def main():
         save_state(args.state_file, state)
 
     if args.as_json:
-        print(json.dumps({"scanned": len(findings), "alerts": [a[2] for a in alerts]}, indent=2))
+        print(json.dumps({"scanned": len(findings), "findings": findings, "alerts": [a[2] for a in alerts]}, indent=2))
     else:
         report = format_markdown(findings, alerts)
         print(report)

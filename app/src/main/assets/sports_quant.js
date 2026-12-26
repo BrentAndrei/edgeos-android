@@ -511,6 +511,31 @@
     };
   }
 
+  const SOCCER_CLUB_PRIOR = {
+    'liverpool': 0.75, 'manchester city': 0.80, 'arsenal': 0.72, 'chelsea': 0.42,
+    'tottenham hotspur': 0.30, 'aston villa': 0.32, 'newcastle united': 0.38,
+    'brighton & hove albion': 0.22, 'brighton': 0.22, 'manchester united': 0.25,
+    'real madrid': 0.85, 'barcelona': 0.82, 'atletico madrid': 0.55,
+    'bayern munich': 0.90, 'bayer leverkusen': 0.58, 'borussia dortmund': 0.45,
+    'paris saint-germain': 0.90, 'inter milan': 0.72, 'internazionale': 0.72,
+    'napoli': 0.55, 'ac milan': 0.48, 'juventus': 0.50, 'atalanta': 0.48,
+    'olympique de marseille': 0.35, 'marseille': 0.35, 'monaco': 0.38, 'lille': 0.32
+  };
+
+  function lookupSoccerClubPrior(teamName) {
+    const k = normKey(teamName);
+    if (!k) return 0.0;
+    if (SOCCER_CLUB_PRIOR[k] !== undefined) return SOCCER_CLUB_PRIOR[k];
+    if (k.length >= 5) {
+      for (const club in SOCCER_CLUB_PRIOR) {
+        if (club.length >= 5 && (k.includes(club) || club.includes(k))) {
+          return SOCCER_CLUB_PRIOR[club];
+        }
+      }
+    }
+    return 0.0;
+  }
+
   function assessTrapRisk(ev, m, intel) {
     const warnings = [];
     let injuryOutPick = 0;
@@ -526,6 +551,14 @@
       steamAgainst = ev.pickIsA ? (-m.steamA) : m.steamA;
     }
 
+    const divergence = ev.deVig ? Math.abs((ev.quantPA ?? ev.finalPA) - ev.deVig.a) : 0;
+    const outlierWarning = (ev.deVig && divergence >= 0.18)
+      ? ('Model Outlier: ' + Math.round(divergence * 100) + '% gap vs sharp line (unmodeled news/talent gap)')
+      : null;
+
+    if (outlierWarning) {
+      warnings.push(outlierWarning);
+    }
     if (ev.evPct !== null && ev.evPct >= 6.0 && injuryOutPick >= 1) {
       warnings.push('Adverse Selection: ' + injuryOutPick + ' Out on ' + ev.pickTeam);
     }
@@ -535,14 +568,55 @@
 
     return {
       trapWarning: warnings.length ? warnings.join(' · ') : null,
+      outlierWarning: outlierWarning,
+      divergence: Math.round(divergence * 1000) / 1000,
       injuryOutPick: injuryOutPick,
       steamAgainst: steamAgainst
+    };
+  }
+
+  function classifyBetTier(ev, m, intel) {
+    if (ev.trapWarning || ev.outlierWarning) {
+      return {
+        tier: 'TRAP',
+        score: -1,
+        reason: ev.outlierWarning || ev.trapWarning
+      };
+    }
+
+    const mktSame = Boolean(ev.deVig && ((ev.deVig.a >= (ev.deVig.b !== undefined ? ev.deVig.b : (1 - ev.deVig.a))) === ev.pickIsA));
+    const predSame = (!intel || !intel.predictor) ? true : ((intel.predictor.homeProb >= 0.5) === ev.pickIsA);
+    const injOut = ev.injuryOutPick || 0;
+    const steamAg = ev.steamAgainst || 0;
+    const mktPickP = ev.marketPickProb || 0;
+
+    if (mktSame && predSame && ev.pickProb >= 0.65 && mktPickP >= 0.65 && steamAg < 4.0 && injOut <= 2) {
+      return {
+        tier: 'CONSENSUS_LOCK',
+        score: 100 + ev.pickProb * 50 + mktPickP * 50 - injOut * 4,
+        reason: 'Consensus Lock · Model + Market' + (intel && intel.predictor ? ' + BPI/FPI' : '') + ' agree'
+      };
+    }
+
+    if (ev.deVig && ev.evPct !== null && ev.evPct >= 2.0 && Math.abs((ev.quantPA ?? ev.finalPA) - ev.deVig.a) < 0.18 && steamAg <= 2.0 && injOut === 0) {
+      return {
+        tier: 'CLEAN_VALUE',
+        score: 50 + Math.min(20, ev.evPct * 2) + ev.pickProb * 20,
+        reason: 'Sharp Value · +' + ev.evPct.toFixed(1) + '% clean EV, 0 Out'
+      };
+    }
+
+    return {
+      tier: 'STANDARD',
+      score: ev.pickProb * 10,
+      reason: ''
     };
   }
 
   global.EdgeOSSportsQuant = {
     syncEspnStandings: syncEspnStandings,
     lookupTeamStanding: lookupTeamStanding,
+    lookupSoccerClubPrior: lookupSoccerClubPrior,
     americanToProb: americanToProb,
     powerDeVig2: powerDeVig2,
     powerDeVig3Way: powerDeVig3Way,
@@ -556,6 +630,7 @@
     evaluateUfcMatch: evaluateUfcMatch,
     evaluateCricketOrRugby: evaluateCricketOrRugby,
     assessTrapRisk: assessTrapRisk,
+    classifyBetTier: classifyBetTier,
     getStats: function () {
       const lgs = Object.keys(standingsCache.leagues || {});
       let teams = 0;
