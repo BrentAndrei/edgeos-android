@@ -27,16 +27,18 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * EdgeOS background quant scanner.
- * Runs periodically via WorkManager to evaluate Sports (ESPN), LoL (Riot Esports),
- * Dota 2 (OpenDota), and Esports markets (Polymarket) using Stern diffusion,
- * Skellam-Poisson, Glicko-2, and Power-Method de-vigging.
+ * EdgeOS v4.0 background quant scanner.
+ * Scans ESPN (NBA, NCAAB, WNBA, NFL, NCAAF, NHL, MLB, EPL, LaLiga, SerieA,
+ * Bundesliga, Ligue1, UCL, UEL, MLS, UFC, ATP/WTA Tennis) with live DraftKings
+ * moneyline + steam + 3-way soccer de-vigging, BO3.gg (CS2, VALORANT, LoL, Dota 2),
+ * Riot LoL Esports, OpenDota top-300 teams + live gold/kills, Polymarket Games,
+ * and optional The Odds API key.
  */
 public class EdgeOSAlertWorker extends Worker {
     private static final String CHANNEL_ID = MainActivity.CHANNEL_ID;
     private static final String PREFS = MainActivity.BG_PREFS;
     private static final String RIOT_API_KEY = "0TvQnueqKa5mxJntVWt0w4LpLfEkrV1Ta8rQBb9Z";
-    private static final long KEY_TTL_MS = 48L * 60L * 60L * 1000L; // Prune dedupe keys after 48h
+    private static final long KEY_TTL_MS = 48L * 60L * 60L * 1000L;
 
     private static final Map<String, Double> SPORTS_PRIOR = new HashMap<>();
     private static final Map<String, double[]> GLICKO_DB = new HashMap<>();
@@ -107,7 +109,7 @@ public class EdgeOSAlertWorker extends Worker {
         SPORTS_PRIOR.put("carolina panthers", -4.4);
         SPORTS_PRIOR.put("new york giants", -4.8);
 
-        // Key Esports / LoL / Dota 2 / MLBB Glicko-2 Priors [rating, rd]
+        // Key Esports / LoL / Dota 2 / MLBB / CS2 / VAL Glicko-2 Priors [rating, rd]
         GLICKO_DB.put("bilibili gaming", new double[]{1810, 44});
         GLICKO_DB.put("blg", new double[]{1810, 44});
         GLICKO_DB.put("gen.g", new double[]{1795, 44});
@@ -133,6 +135,12 @@ public class EdgeOSAlertWorker extends Worker {
         GLICKO_DB.put("gaimin gladiators", new double[]{1720, 55});
         GLICKO_DB.put("betboom team", new double[]{1710, 56});
         GLICKO_DB.put("xtreme gaming", new double[]{1705, 56});
+        GLICKO_DB.put("vitality", new double[]{1770, 48});
+        GLICKO_DB.put("fnatic", new double[]{1710, 54});
+        GLICKO_DB.put("sentinels", new double[]{1705, 58});
+        GLICKO_DB.put("paper rex", new double[]{1695, 60});
+        GLICKO_DB.put("team heretics", new double[]{1725, 55});
+        GLICKO_DB.put("edward gaming", new double[]{1735, 56});
     }
 
     public EdgeOSAlertWorker(@NonNull Context context, @NonNull WorkerParameters params) {
@@ -154,31 +162,47 @@ public class EdgeOSAlertWorker extends Worker {
 
         pruneOldKeys(sp);
 
-        // Optional sharp market odds lookup from The Odds API if user saved a key
         Map<String, double[]> marketOdds = new HashMap<>();
         if (oddsKey != null && !oddsKey.isEmpty()) {
             fetchOddsApiMap(oddsKey, marketOdds);
         }
 
+        // Dynamic rank/team Elo hints for this worker run
+        Map<String, double[]> dynamicElo = new HashMap<>(GLICKO_DB);
+
         try {
-            checkEspnLeague(sp, "NBA", "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard",
-                allowConf, allowScore, allowEdge, allowStart, marketOdds);
-            checkEspnLeague(sp, "NFL", "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard",
-                allowConf, allowScore, allowEdge, allowStart, marketOdds);
-            checkEspnLeague(sp, "NHL", "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/scoreboard",
-                allowConf, allowScore, allowEdge, allowStart, marketOdds);
-            checkEspnLeague(sp, "MLB", "https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/scoreboard",
-                allowConf, allowScore, allowEdge, allowStart, marketOdds);
-            checkEspnLeague(sp, "EPL", "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard",
-                allowConf, allowScore, allowEdge, allowStart, marketOdds);
-            checkEspnLeague(sp, "UCL", "https://site.api.espn.com/apis/site/v2/sports/soccer/uefa.champions/scoreboard",
-                allowConf, allowScore, allowEdge, allowStart, marketOdds);
-            checkRiotLol(sp, allowConf, allowScore, allowStart);
-            checkOpenDota(sp, allowConf, allowScore);
-            checkPolymarketEsports(sp, allowConf, allowEdge);
+            String[][] leagues = {
+                {"NBA", "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard"},
+                {"NCAAB", "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard"},
+                {"NFL", "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard"},
+                {"NCAAF", "https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard"},
+                {"NHL", "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/scoreboard"},
+                {"MLB", "https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/scoreboard"},
+                {"EPL", "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard"},
+                {"LaLiga", "https://site.api.espn.com/apis/site/v2/sports/soccer/esp.1/scoreboard"},
+                {"SerieA", "https://site.api.espn.com/apis/site/v2/sports/soccer/ita.1/scoreboard"},
+                {"Bundesliga", "https://site.api.espn.com/apis/site/v2/sports/soccer/ger.1/scoreboard"},
+                {"Ligue1", "https://site.api.espn.com/apis/site/v2/sports/soccer/fra.1/scoreboard"},
+                {"UCL", "https://site.api.espn.com/apis/site/v2/sports/soccer/uefa.champions/scoreboard"}
+            };
+            for (String[] lg : leagues) {
+                checkEspnLeague(sp, lg[0], lg[1], allowConf, allowScore, allowEdge, allowStart, marketOdds);
+            }
+            seedOpenDotaTeams(dynamicElo);
+            checkBo3Esports(sp, 1, "CS2", dynamicElo, allowConf, allowScore);
+            checkBo3Esports(sp, 2, "VALORANT", dynamicElo, allowConf, allowScore);
+            checkRiotLol(sp, dynamicElo, allowConf, allowScore);
+            checkOpenDota(sp, dynamicElo, allowConf);
+            checkPolymarketGames(sp, dynamicElo, allowEdge);
         } catch (Exception ignored) {}
 
         return Result.success();
+    }
+
+    private boolean isSoccerLeague(String league) {
+        return "EPL".equals(league) || "LaLiga".equals(league) || "SerieA".equals(league) ||
+               "Bundesliga".equals(league) || "Ligue1".equals(league) || "UCL".equals(league) ||
+               "UEL".equals(league) || "MLS".equals(league);
     }
 
     private void checkEspnLeague(
@@ -197,6 +221,7 @@ public class EdgeOSAlertWorker extends Worker {
             JSONArray events = root.optJSONArray("events");
             if (events == null) return;
             long now = System.currentTimeMillis();
+            boolean isSoccer = isSoccerLeague(league);
 
             for (int i = 0; i < events.length(); i++) {
                 JSONObject ev = events.getJSONObject(i);
@@ -208,11 +233,15 @@ public class EdgeOSAlertWorker extends Worker {
                 String evId = ev.optString("id", "");
                 JSONArray comps = ev.optJSONArray("competitions");
                 if (comps == null || comps.length() == 0) continue;
-                JSONArray competitors = comps.getJSONObject(0).optJSONArray("competitors");
+                JSONObject comp = comps.getJSONObject(0);
+                JSONArray competitors = comp.optJSONArray("competitors");
                 if (competitors == null || competitors.length() < 2) continue;
 
                 JSONObject c0 = competitors.getJSONObject(0);
                 JSONObject c1 = competitors.getJSONObject(1);
+                if ("away".equals(c0.optString("homeAway")) && "home".equals(c1.optString("homeAway"))) {
+                    JSONObject tmp = c0; c0 = c1; c1 = tmp;
+                }
                 String t0 = c0.optJSONObject("team") != null ? c0.optJSONObject("team").optString("displayName", "Team A") : "Team A";
                 String t1 = c1.optJSONObject("team") != null ? c1.optJSONObject("team").optString("displayName", "Team B") : "Team B";
                 int s0 = parseIntSafe(c0.optString("score", "0"));
@@ -221,11 +250,15 @@ public class EdgeOSAlertWorker extends Worker {
                 double wp1 = extractEspnWinPct(c1);
 
                 double remainFrac = "in".equals(state) ? estimateRemainFrac(league, st) : 1.0;
-                double pA = evaluateSportsProb(league, t0, t1, s0, s1, wp0, wp1, remainFrac);
-                boolean pickIsA = pA >= 0.5;
+                double[] res = evaluateSportsProb(league, t0, t1, s0, s1, wp0, wp1, remainFrac);
+                double pA = res[0], drawP = res[1];
+                boolean pickIsA = pA >= (1.0 - pA - drawP);
                 String pickTeam = pickIsA ? t0 : t1;
-                double pickProb = pickIsA ? pA : (1.0 - pA);
+                double pickProb = pickIsA ? pA : clampProb(1.0 - pA - drawP);
                 int pct = (int) Math.round(pickProb * 100.0);
+
+                // Parse embedded DraftKings/ESPN odds + steam (no API key needed!)
+                double[] espnOdds = parseEspnOddsAndSteam(comp, isSoccer); // [rawA, rawB, rawD, steamA]
 
                 // 1) Live Game Alert
                 if (allowScore && "in".equals(state)) {
@@ -234,7 +267,7 @@ public class EdgeOSAlertWorker extends Worker {
                         sendBgNotification(
                             "LIVE · " + league + " (" + pct + "% " + pickTeam + ")",
                             t0 + " " + s0 + " - " + s1 + " " + t1 + " · Quant pick: " + pickTeam,
-                            Math.abs((liveKey).hashCode())
+                            Math.abs(liveKey.hashCode())
                         );
                         markSeen(sp, liveKey);
                     }
@@ -271,19 +304,38 @@ public class EdgeOSAlertWorker extends Worker {
                     }
                 }
 
-                // 4) Value Edge Alert (>= +4.0% EV when sharp market odds are available)
-                if (allowEdge && !marketOdds.isEmpty()) {
-                    double[] mkt = lookupMarketOdds(marketOdds, t0, t1);
-                    if (mkt != null) {
-                        double[] dv = powerDeVig(mkt[0], mkt[1]);
-                        double mktPickP = pickIsA ? dv[0] : dv[1];
+                // 4) Value Edge Alert (>= +4.0% EV from ESPN DraftKings odds OR The Odds API)
+                if (allowEdge) {
+                    double mktPickP = -1.0;
+                    double steamAgainst = 0.0;
+                    if (espnOdds != null) {
+                        if (isSoccer && espnOdds[2] > 0.01) {
+                            double[] dv3 = powerDeVig3Way(espnOdds[0], espnOdds[2], espnOdds[1]);
+                            mktPickP = pickIsA ? dv3[0] : dv3[2];
+                        } else {
+                            double[] dv2 = powerDeVig(espnOdds[0], espnOdds[1]);
+                            mktPickP = pickIsA ? dv2[0] : dv2[1];
+                        }
+                        steamAgainst = pickIsA ? -espnOdds[3] : espnOdds[3];
+                    } else if (!marketOdds.isEmpty()) {
+                        double[] mkt = lookupMarketOdds(marketOdds, t0, t1);
+                        if (mkt != null) {
+                            double[] dv = powerDeVig(mkt[0], mkt[1]);
+                            mktPickP = pickIsA ? dv[0] : dv[1];
+                        }
+                    }
+
+                    if (mktPickP > 0.01 && mktPickP < 0.99) {
                         double evPct = ((pickProb / mktPickP) - 1.0) * 100.0;
                         if (evPct >= 4.0) {
                             String edgeKey = "seen_edge_" + league + "_" + evId + "_" + pickTeam;
                             if (!hasSeen(sp, edgeKey)) {
+                                String trapTag = (evPct >= 5.0 && steamAgainst >= 6.0) ? " [TRAP RISK]" : "";
                                 sendBgNotification(
-                                    String.format(Locale.US, "+%.1f%% Value Edge · %s", evPct, league),
-                                    String.format(Locale.US, "%s: %.1f%% model vs %.1f%% market", pickTeam, pickProb * 100.0, mktPickP * 100.0),
+                                    String.format(Locale.US, "+%.1f%% Value Edge · %s%s", evPct, league, trapTag),
+                                    String.format(Locale.US, "%s: %.1f%% model vs %.1f%% market%s",
+                                        pickTeam, pickProb * 100.0, mktPickP * 100.0,
+                                        trapTag.isEmpty() ? "" : String.format(Locale.US, " (Steam -%.1f%% vs pick)", steamAgainst)),
                                     Math.abs(edgeKey.hashCode())
                                 );
                                 markSeen(sp, edgeKey);
@@ -295,7 +347,166 @@ public class EdgeOSAlertWorker extends Worker {
         } catch (Exception ignored) {}
     }
 
-    private void checkRiotLol(SharedPreferences sp, boolean allowConf, boolean allowScore, boolean allowStart) {
+    private double[] parseEspnOddsAndSteam(JSONObject comp, boolean isSoccer) {
+        JSONArray oddsArr = comp.optJSONArray("odds");
+        if (oddsArr == null || oddsArr.length() == 0) return null;
+        JSONObject o = oddsArr.optJSONObject(0);
+        if (o == null) return null;
+        JSONObject ml = o.optJSONObject("moneyline");
+
+        double rawA = firstAmericanProb(
+            nestedStr(ml, "home", "current", "odds"),
+            nestedStr(ml, "home", "close", "odds"),
+            o.optJSONObject("homeTeamOdds") != null ? o.optJSONObject("homeTeamOdds").optString("moneyLine", "") : ""
+        );
+        double rawB = firstAmericanProb(
+            nestedStr(ml, "away", "current", "odds"),
+            nestedStr(ml, "away", "close", "odds"),
+            o.optJSONObject("awayTeamOdds") != null ? o.optJSONObject("awayTeamOdds").optString("moneyLine", "") : ""
+        );
+        if (rawA <= 0 || rawB <= 0) return null;
+
+        double rawD = isSoccer ? firstAmericanProb(
+            nestedStr(ml, "draw", "current", "odds"),
+            nestedStr(ml, "draw", "close", "odds"),
+            o.optJSONObject("drawOdds") != null ? o.optJSONObject("drawOdds").optString("moneyLine", "") : ""
+        ) : 0.0;
+
+        double openA = americanToProb(nestedStr(ml, "home", "open", "odds"));
+        double openB = americanToProb(nestedStr(ml, "away", "open", "odds"));
+        double openD = isSoccer ? americanToProb(nestedStr(ml, "draw", "open", "odds")) : 0.0;
+        JSONObject cst = comp.optJSONObject("status");
+        boolean isLive = cst != null && cst.optJSONObject("type") != null && "in".equals(cst.optJSONObject("type").optString("state"));
+        double refA = firstAmericanProb(nestedStr(ml, "home", "close", "odds"), isLive ? "" : nestedStr(ml, "home", "current", "odds"));
+        double refB = firstAmericanProb(nestedStr(ml, "away", "close", "odds"), isLive ? "" : nestedStr(ml, "away", "current", "odds"));
+        double refD = isSoccer ? firstAmericanProb(nestedStr(ml, "draw", "close", "odds"), isLive ? "" : nestedStr(ml, "draw", "current", "odds")) : 0.0;
+        double steamA = 0.0;
+        if (openA > 0 && openB > 0 && refA > 0 && refB > 0) {
+            double curPA = (isSoccer && refD > 0) ? powerDeVig3Way(refA, refD, refB)[0] : powerDeVig(refA, refB)[0];
+            double opPA = (isSoccer && openD > 0) ? powerDeVig3Way(openA, openD, openB)[0] : powerDeVig(openA, openB)[0];
+            steamA = (curPA - opPA) * 100.0;
+        }
+        return new double[]{rawA, rawB, rawD, steamA};
+    }
+
+    private String nestedStr(JSONObject root, String k1, String k2, String k3) {
+        if (root == null) return "";
+        JSONObject a = root.optJSONObject(k1);
+        if (a == null) return "";
+        JSONObject b = a.optJSONObject(k2);
+        if (b == null) return "";
+        return b.optString(k3, "");
+    }
+
+    private double firstAmericanProb(String... vals) {
+        for (String v : vals) {
+            double p = americanToProb(v);
+            if (p > 0) return p;
+        }
+        return 0.0;
+    }
+
+    private double americanToProb(String s) {
+        if (s == null) return 0.0;
+        String clean = s.trim().toUpperCase(Locale.US);
+        if (clean.isEmpty() || "NULL".equals(clean)) return 0.0;
+        if ("EVEN".equals(clean) || "EV".equals(clean)) return 0.5;
+        try {
+            double n = Double.parseDouble(clean.replace("+", ""));
+            if (n == 0.0) return 0.0;
+            double p = n < 0 ? (-n) / (-n + 100.0) : 100.0 / (n + 100.0);
+            return (p > 0.01 && p < 0.99) ? p : 0.0;
+        } catch (Exception e) {
+            return 0.0;
+        }
+    }
+
+    private void seedOpenDotaTeams(Map<String, double[]> dynamicElo) {
+        String body = httpGet("https://api.opendota.com/api/teams", null);
+        if (body == null) return;
+        try {
+            JSONArray teams = new JSONArray(body);
+            int limit = Math.min(300, teams.length());
+            for (int i = 0; i < limit; i++) {
+                JSONObject t = teams.getJSONObject(i);
+                String name = t.optString("name", "").toLowerCase(Locale.US).trim();
+                double rating = t.optDouble("rating", 0);
+                if (name.isEmpty() || rating <= 0) continue;
+                double elo = Math.max(1400.0, Math.min(1850.0, 1500.0 + (rating - 1100.0) * 0.55));
+                dynamicElo.put(name, new double[]{elo, 55.0});
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void checkBo3Esports(
+            SharedPreferences sp,
+            int disciplineId,
+            String league,
+            Map<String, double[]> dynamicElo,
+            boolean allowConf,
+            boolean allowScore) {
+        String url = "https://api.bo3.gg/api/v1/matches?page[size]=15&filter[discipline_id][eq]=" + disciplineId +
+                     "&filter[status][in]=current,upcoming&with=teams,tournament";
+        String body = httpGet(url, null);
+        if (body == null) return;
+        try {
+            JSONObject root = new JSONObject(body);
+            JSONArray results = root.optJSONArray("results");
+            if (results == null) return;
+            for (int i = 0; i < results.length(); i++) {
+                JSONObject m = results.getJSONObject(i);
+                JSONObject t1Obj = m.optJSONObject("team1");
+                JSONObject t2Obj = m.optJSONObject("team2");
+                if (t1Obj == null || t2Obj == null) continue;
+                String tA = t1Obj.optString("name", "").trim();
+                String tB = t2Obj.optString("name", "").trim();
+                if (tA.isEmpty() || tB.isEmpty()) continue;
+
+                int r1 = t1Obj.optInt("rank", 0);
+                int r2 = t2Obj.optInt("rank", 0);
+                if (r1 > 0) dynamicElo.put(tA.toLowerCase(Locale.US), new double[]{rankToGlicko(r1), 68.0});
+                if (r2 > 0) dynamicElo.put(tB.toLowerCase(Locale.US), new double[]{rankToGlicko(r2), 68.0});
+
+                String status = m.optString("status", "upcoming");
+                String matchId = m.optString("id", tA + "_" + tB);
+                double pA = glickoWinProb(dynamicElo, tA, tB);
+                boolean pickIsA = pA >= 0.5;
+                String pickTeam = pickIsA ? tA : tB;
+                double pickProb = pickIsA ? pA : (1.0 - pA);
+                int pct = (int) Math.round(pickProb * 100.0);
+
+                if (allowScore && "current".equals(status)) {
+                    String key = "seen_bo3_live_" + league + "_" + matchId;
+                    if (!hasSeen(sp, key)) {
+                        sendBgNotification(
+                            "LIVE " + league + " · " + tA + " vs " + tB,
+                            "Glicko-2 Pick: " + pickTeam + " (" + pct + "%)",
+                            Math.abs(key.hashCode())
+                        );
+                        markSeen(sp, key);
+                    }
+                }
+                if (allowConf && pickProb >= 0.70) {
+                    String key = "seen_bo3_conf_" + league + "_" + matchId;
+                    if (!hasSeen(sp, key)) {
+                        sendBgNotification(
+                            "Strong " + league + " Pick (" + pct + "%)",
+                            pickTeam + " over " + (pickIsA ? tB : tA) + ("current".equals(status) ? " · LIVE" : ""),
+                            Math.abs(key.hashCode())
+                        );
+                        markSeen(sp, key);
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private double rankToGlicko(int rank) {
+        if (rank <= 0) return 1550.0;
+        return Math.max(1420.0, Math.min(1840.0, 1840.0 - 45.0 * Math.log(rank)));
+    }
+
+    private void checkRiotLol(SharedPreferences sp, Map<String, double[]> dynamicElo, boolean allowConf, boolean allowScore) {
         Map<String, String> headers = new HashMap<>();
         headers.put("x-api-key", RIOT_API_KEY);
         String body = httpGet("https://esports-api.lolesports.com/persisted/gw/getLive?hl=en-US&_cb=" + System.currentTimeMillis(), headers);
@@ -318,7 +529,7 @@ public class EdgeOSAlertWorker extends Worker {
                 if ("TBD".equalsIgnoreCase(tA) || "TBD".equalsIgnoreCase(tB)) continue;
 
                 String matchId = match.optString("id", tA + "_" + tB);
-                double pA = glickoWinProb(tA, tB);
+                double pA = glickoWinProb(dynamicElo, tA, tB);
                 boolean pickIsA = pA >= 0.5;
                 String pickTeam = pickIsA ? tA : tB;
                 double pickProb = pickIsA ? pA : (1.0 - pA);
@@ -350,7 +561,7 @@ public class EdgeOSAlertWorker extends Worker {
         } catch (Exception ignored) {}
     }
 
-    private void checkOpenDota(SharedPreferences sp, boolean allowConf, boolean allowScore) {
+    private void checkOpenDota(SharedPreferences sp, Map<String, double[]> dynamicElo, boolean allowConf) {
         String body = httpGet("https://api.opendota.com/api/live?_cb=" + System.currentTimeMillis(), null);
         if (body == null) return;
         try {
@@ -368,7 +579,7 @@ public class EdgeOSAlertWorker extends Worker {
                 int mins = Math.max(3, g.optInt("game_time", 600) / 60);
                 int scoreDiff = g.optInt("radiant_score", 0) - g.optInt("dire_score", 0);
 
-                double priorP = glickoWinProb(tA, tB);
+                double priorP = glickoWinProb(dynamicElo, tA, tB);
                 double decay = Math.exp(-mins / 28.0);
                 double zPrior = logit(priorP) * decay;
                 double zGold = (0.00028 * goldLead) / Math.sqrt(Math.max(mins, 5) / 20.0);
@@ -395,14 +606,34 @@ public class EdgeOSAlertWorker extends Worker {
         } catch (Exception ignored) {}
     }
 
-    private void checkPolymarketEsports(SharedPreferences sp, boolean allowConf, boolean allowEdge) {
-        if (!allowEdge && !allowConf) return;
-        String body = httpGet("https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=esports&limit=25&_cb=" + System.currentTimeMillis(), null);
+    private void checkPolymarketGames(SharedPreferences sp, Map<String, double[]> dynamicElo, boolean allowEdge) {
+        if (!allowEdge) return;
+        String body = httpGet("https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=games&limit=50&order=volume24hr&ascending=false", null);
         if (body == null) return;
         try {
             JSONArray events = new JSONArray(body);
             for (int i = 0; i < events.length(); i++) {
                 JSONObject ev = events.getJSONObject(i);
+                String title = ev.optString("title", "");
+                String lowTitle = title.toLowerCase(Locale.US);
+                if (lowTitle.contains("more markets")) continue;
+                StringBuilder tagBuf = new StringBuilder(lowTitle);
+                JSONArray tags = ev.optJSONArray("tags");
+                if (tags != null) {
+                    for (int t = 0; t < tags.length(); t++) {
+                        JSONObject tg = tags.optJSONObject(t);
+                        if (tg != null) tagBuf.append(" ").append(tg.optString("slug", "").toLowerCase(Locale.US));
+                    }
+                }
+                String tagHay = tagBuf.toString();
+                boolean isEsports = tagHay.contains("esports") || tagHay.contains("counter-strike-2") ||
+                    tagHay.contains("cs2") || tagHay.contains("counter-strike") || tagHay.contains("valorant") ||
+                    tagHay.contains("dota-2") || tagHay.contains("dota") || tagHay.contains("league-of-legends") ||
+                    tagHay.contains("rainbow-six-siege") || tagHay.contains("rainbow six") ||
+                    tagHay.contains("mobile-legends") || tagHay.contains("mlbb") ||
+                    tagHay.contains("rocket-league") || tagHay.contains("call-of-duty") ||
+                    tagHay.contains("overwatch") || tagHay.contains("honor-of-kings");
+                if (!isEsports) continue;
                 JSONArray markets = ev.optJSONArray("markets");
                 if (markets == null || markets.length() == 0) continue;
                 JSONObject mkt = markets.getJSONObject(0);
@@ -420,12 +651,11 @@ public class EdgeOSAlertWorker extends Worker {
 
                 double rawA = Double.parseDouble(prices.getString(0));
                 double rawB = Double.parseDouble(prices.getString(1));
-                if (rawA <= 0.02 || rawB <= 0.02) continue;
+                if (rawA <= 0.015 || rawA >= 0.985 || rawB <= 0.015 || rawB >= 0.985) continue;
 
-                // Only compute Glicko value edge when at least one team is in our known Glicko DB
-                if (!isKnownGlicko(tA) && !isKnownGlicko(tB)) continue;
+                if (!isKnownGlicko(dynamicElo, tA) && !isKnownGlicko(dynamicElo, tB)) continue;
 
-                double pA = glickoWinProb(tA, tB);
+                double pA = glickoWinProb(dynamicElo, tA, tB);
                 double[] dv = powerDeVig(rawA, rawB);
                 boolean pickIsA = pA >= 0.5;
                 String pickTeam = pickIsA ? tA : tB;
@@ -433,7 +663,7 @@ public class EdgeOSAlertWorker extends Worker {
                 double mktPickP = pickIsA ? dv[0] : dv[1];
                 double evPct = ((pickProb / mktPickP) - 1.0) * 100.0;
 
-                if (allowEdge && evPct >= 4.0) {
+                if (evPct >= 4.0) {
                     String key = "seen_poly_edge_" + ev.optString("id", tA + "_" + tB) + "_" + pickTeam;
                     if (!hasSeen(sp, key)) {
                         sendBgNotification(
@@ -493,8 +723,8 @@ public class EdgeOSAlertWorker extends Worker {
 
     // ==================== QUANT MATH ENGINE ====================
 
-    private double evaluateSportsProb(String league, String t0, String t1, int s0, int s1, double wp0, double wp1, double remainFrac) {
-        if ("NHL".equals(league) || "EPL".equals(league) || "UCL".equals(league)) {
+    private double[] evaluateSportsProb(String league, String t0, String t1, int s0, int s1, double wp0, double wp1, double remainFrac) {
+        if ("NHL".equals(league) || isSoccerLeague(league)) {
             boolean allowDraw = !"NHL".equals(league);
             double baseRate = "NHL".equals(league) ? 3.05 : 1.38;
             double hfaRate = "NHL".equals(league) ? 0.18 : 0.28;
@@ -503,13 +733,15 @@ public class EdgeOSAlertWorker extends Worker {
             double rateB = Math.max(0.45, baseRate - hfaRate * 0.5 - strDiff * 1.4);
             return poissonLiveWinProb(s0, s1, rateA, rateB, remainFrac, allowDraw);
         }
-        double sigma = "NFL".equals(league) ? 13.86 : ("MLB".equals(league) ? 4.3 : 12.0);
-        double hfa = "NFL".equals(league) ? 2.2 : ("MLB".equals(league) ? 0.25 : 2.6);
-        double ptsScale = "NFL".equals(league) ? 22.0 : ("MLB".equals(league) ? 6.5 : 24.0);
+        boolean isFootball = "NFL".equals(league) || "NCAAF".equals(league);
+        boolean isBaseball = "MLB".equals(league);
+        double sigma = isFootball ? 13.86 : (isBaseball ? 4.3 : 12.0);
+        double hfa = isFootball ? 2.2 : (isBaseball ? 0.25 : 2.6);
+        double ptsScale = isFootball ? 22.0 : (isBaseball ? 6.5 : 24.0);
         double eloMargin = lookupSportsPrior(t0) - lookupSportsPrior(t1);
         double recMargin = (wp0 - wp1) * ptsScale;
         double preMargin = (0.5 * recMargin) + (0.5 * eloMargin) + hfa;
-        return sternLiveWinProb(s0, s1, preMargin, sigma, remainFrac);
+        return new double[]{sternLiveWinProb(s0, s1, preMargin, sigma, remainFrac), 0.0};
     }
 
     private double sternLiveWinProb(int scoreA, int scoreB, double preMarginA, double sigmaFull, double remainFrac) {
@@ -519,7 +751,7 @@ public class EdgeOSAlertWorker extends Worker {
         return clampProb(normCDF(expectedFinal / sdRem));
     }
 
-    private double poissonLiveWinProb(int scoreA, int scoreB, double rateA, double rateB, double remainFrac, boolean allowDraw) {
+    private double[] poissonLiveWinProb(int scoreA, int scoreB, double rateA, double rateB, double remainFrac, boolean allowDraw) {
         double f = Math.max(0.005, Math.min(1.0, remainFrac));
         double lamA = Math.max(0.01, rateA * f);
         double lamB = Math.max(0.01, rateB * f);
@@ -536,8 +768,9 @@ public class EdgeOSAlertWorker extends Worker {
         }
         if (!allowDraw) {
             pWinA += pDraw * (rateA / (rateA + rateB));
+            pDraw = 0.0;
         }
-        return clampProb(pWinA);
+        return new double[]{clampProb(pWinA), pDraw};
     }
 
     private double poissonPMF(int k, double lambda) {
@@ -546,28 +779,32 @@ public class EdgeOSAlertWorker extends Worker {
         return Math.exp(logP);
     }
 
-    private double glickoWinProb(String tA, String tB) {
-        double[] gA = lookupGlicko(tA);
-        double[] gB = lookupGlicko(tB);
+    private double glickoWinProb(Map<String, double[]> db, String tA, String tB) {
+        double[] gA = lookupGlicko(db, tA);
+        double[] gB = lookupGlicko(db, tB);
         double combinedRD = Math.sqrt(gA[1] * gA[1] + gB[1] * gB[1]);
         double gPhi = 1.0 / Math.sqrt(1.0 + (3.0 * Math.pow(combinedRD / 173.7178, 2.0)) / (Math.PI * Math.PI));
         return clampProb(1.0 / (1.0 + Math.exp(-gPhi * ((gA[0] - gB[0]) / 173.7178))));
     }
 
-    private double[] lookupGlicko(String name) {
+    private double[] lookupGlicko(Map<String, double[]> db, String name) {
         String k = name.toLowerCase(Locale.US).trim();
-        if (GLICKO_DB.containsKey(k)) return GLICKO_DB.get(k);
-        for (Map.Entry<String, double[]> e : GLICKO_DB.entrySet()) {
-            if (k.length() >= 3 && (k.contains(e.getKey()) || e.getKey().contains(k))) return e.getValue();
+        if (db.containsKey(k)) return db.get(k);
+        if (k.length() >= 4) {
+            for (Map.Entry<String, double[]> e : db.entrySet()) {
+                if (e.getKey().length() >= 4 && (k.contains(e.getKey()) || e.getKey().contains(k))) return e.getValue();
+            }
         }
         return new double[]{1550, 115};
     }
 
-    private boolean isKnownGlicko(String name) {
+    private boolean isKnownGlicko(Map<String, double[]> db, String name) {
         String k = name.toLowerCase(Locale.US).trim();
-        if (GLICKO_DB.containsKey(k)) return true;
-        for (String key : GLICKO_DB.keySet()) {
-            if (k.length() >= 3 && (k.contains(key) || key.contains(k))) return true;
+        if (db.containsKey(k)) return true;
+        if (k.length() >= 4) {
+            for (String key : db.keySet()) {
+                if (key.length() >= 4 && (k.contains(key) || key.contains(k))) return true;
+            }
         }
         return false;
     }
@@ -594,6 +831,21 @@ public class EdgeOSAlertWorker extends Worker {
         return new double[]{clampProb(a / (a + b)), clampProb(b / (a + b))};
     }
 
+    private double[] powerDeVig3Way(double rawA, double rawD, double rawB) {
+        double lo = 0.05, hi = 20.0;
+        for (int i = 0; i < 40; i++) {
+            double mid = 0.5 * (lo + hi);
+            double val = Math.pow(rawA, mid) + Math.pow(rawD, mid) + Math.pow(rawB, mid);
+            if (val > 1.0) lo = mid; else hi = mid;
+        }
+        double k = 0.5 * (lo + hi);
+        double a = Math.pow(rawA, k);
+        double d = Math.pow(rawD, k);
+        double b = Math.pow(rawB, k);
+        double sum = a + d + b;
+        return new double[]{clampProb(a / sum), clampProb(d / sum), clampProb(b / sum)};
+    }
+
     private double normCDF(double x) {
         double sign = x < 0 ? -1.0 : 1.0;
         double ax = Math.abs(x) / Math.sqrt(2.0);
@@ -608,8 +860,11 @@ public class EdgeOSAlertWorker extends Worker {
 
     private double estimateRemainFrac(String league, JSONObject st) {
         int period = st != null ? st.optInt("period", 1) : 1;
-        if ("NBA".equals(league) || "NFL".equals(league)) {
+        if ("NBA".equals(league) || "WNBA".equals(league) || "NFL".equals(league) || "NCAAF".equals(league)) {
             return Math.max(0.05, Math.min(0.95, 1.0 - ((period - 0.5) / 4.0)));
+        }
+        if ("NCAAB".equals(league) || "NCAAW".equals(league)) {
+            return Math.max(0.05, Math.min(0.95, period >= 2 ? 0.30 : 0.72));
         }
         if ("NHL".equals(league)) {
             return Math.max(0.05, Math.min(0.95, 1.0 - ((period - 0.5) / 3.0)));
@@ -656,9 +911,10 @@ public class EdgeOSAlertWorker extends Worker {
         HttpURLConnection conn = null;
         try {
             conn = (HttpURLConnection) new URL(urlStr).openConnection();
-            conn.setConnectTimeout(6000);
-            conn.setReadTimeout(6000);
-            conn.setRequestProperty("User-Agent", "EdgeOS-Android/2.1");
+            conn.setConnectTimeout(7000);
+            conn.setReadTimeout(7000);
+            conn.setRequestProperty("User-Agent", "EdgeOS-Android/4.0");
+            conn.setRequestProperty("Accept", "application/json");
             if (headers != null) {
                 for (Map.Entry<String, String> e : headers.entrySet()) {
                     conn.setRequestProperty(e.getKey(), e.getValue());

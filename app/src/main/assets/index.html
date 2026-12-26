@@ -321,10 +321,10 @@
 
       <!-- Quant Engine Transparency -->
       <div class="card-surface rounded-2xl p-4 space-y-2 text-xs text-gray-300">
-        <h2 class="text-sm font-black text-white">Quant Engine Architecture</h2>
-        <p><strong class="text-emerald-300">TailEdge Sports:</strong> Live Stern Gaussian score-diffusion model for NBA/NFL/MLB, exact Skellam-Poisson remaining-time convolution for NHL/Soccer, Pythagorean W-L priors with home-field advantage, and Power-Method de-vigging.</p>
-        <p><strong class="text-cyan-300">ClutchEdge Esports:</strong> Glicko-2 team ratings with uncertainty bands (&phi;), 2,500-trial Map-Pool Monte Carlo Bo1/Bo3/Bo5 simulator, and live gold-lead / kill-differential logistic updating for OpenDota.</p>
-        <p class="text-gray-400">Zero simulated games. Zero pre-baked win records. Quarter-Kelly staking capped at 5% to protect bankroll variance.</p>
+        <h2 class="text-sm font-black text-white">EdgeOS v4.0 Quant Engine Architecture</h2>
+        <p><strong class="text-emerald-300">TailEdge Sports:</strong> Live ESPN Standings net ratings + Pythagorean priors across NBA, NCAAB, WNBA, NCAAW, NFL, NCAAF, NHL, MLB, 8 Soccer leagues, UFC, ATP/WTA Tennis, Cricket &amp; Rugby. Pulls DraftKings live moneylines/steam, 3-way soccer de-vig, injuries, B2B rest &amp; ESPN BPI/FPI predictor with Adverse-Selection Trap Guard.</p>
+        <p><strong class="text-cyan-300">ClutchEdge Esports:</strong> Auto-updating Glicko-2 (OpenDota top-300 teams + pro matches + Riot LoL + BO3.gg finished results &amp; world ranks), live CS2/VALORANT/Dota 2/LoL/R6/MLBB feeds, 5v5 Draft Analyzer (Dota 2, LoL, MLBB, VALORANT), and 2,500-trial Map-Pool Monte Carlo.</p>
+        <p class="text-gray-400">Zero simulated games. Paper-Trading + CLV + Model-vs-Market Brier gate built in. Quarter-Kelly capped at 5%.</p>
       </div>
     </section>
 
@@ -351,15 +351,27 @@
             <label for="mLeague" class="block text-gray-400 font-bold mb-1">League / Game</label>
             <select id="mLeague" class="w-full bg-black border border-white/15 rounded-xl px-2.5 py-2 text-white">
               <option value="NBA">NBA</option>
+              <option value="NCAAB">NCAAB</option>
+              <option value="WNBA">WNBA</option>
               <option value="NFL">NFL</option>
+              <option value="NCAAF">NCAAF</option>
               <option value="NHL">NHL</option>
               <option value="MLB">MLB</option>
               <option value="SOCCER">Soccer</option>
+              <option value="UFC">UFC / MMA</option>
+              <option value="TENNIS">Tennis (ATP/WTA)</option>
+              <option value="CRICKET">Cricket</option>
+              <option value="RUGBY">Rugby</option>
               <option value="MLBB">MLBB (Mobile Legends)</option>
               <option value="VALORANT">VALORANT</option>
               <option value="CS2">CS2</option>
               <option value="LOL">LoL</option>
               <option value="DOTA2">Dota 2</option>
+              <option value="R6">Rainbow Six Siege</option>
+              <option value="RL">Rocket League</option>
+              <option value="COD">Call of Duty</option>
+              <option value="OW">Overwatch</option>
+              <option value="HOK">Honor of Kings</option>
             </select>
           </div>
         </div>
@@ -506,6 +518,7 @@
     </div>
   </nav>
 
+  <script src="./sports_quant.js"></script>
   <script src="./esports_quant.js"></script>
   <script>
     (function() {
@@ -835,7 +848,7 @@
           }, 500);
           showToast('Downloaded EdgeOS_TailEdge_ClutchEdge.html');
         } catch (e) {
-          showToast('Download blocked in this view — open your Netlify URL in Chrome');
+          showToast('Download blocked in this view — use the GitHub Release APK link');
         }
       }
 
@@ -1314,10 +1327,10 @@
         const gPhi = 1 / Math.sqrt(1 + (3 * Math.pow(combinedRD / 173.7178, 2)) / (Math.PI * Math.PI));
         let zPrior = gPhi * ((gA.r - gB.r) / 173.7178);
 
-        // 5v5 Draft Pick/Ban Edge (auto-populated for live Dota 2, manual/live for MLBB & LoL)
+        // 5v5 Draft Pick/Ban Edge (auto-populated for live Dota 2, interactive for MLBB, LoL & VALORANT)
         let draftInfo = null;
         let zDraft = 0;
-        if (window.EdgeOSEsportsQuant && (match.league === 'DOTA2' || match.league === 'MLBB' || match.league === 'LOL')) {
+        if (window.EdgeOSEsportsQuant && (match.league === 'DOTA2' || match.league === 'MLBB' || match.league === 'LOL' || match.league === 'VALORANT')) {
           const d = window.EdgeOSEsportsQuant.getMatchDraft(match.id);
           if (d && (d.teamA.length || d.teamB.length)) {
             draftInfo = window.EdgeOSEsportsQuant.evaluateDraft(match.league, d.teamA, d.teamB);
@@ -1383,65 +1396,171 @@
       }
 
       // =========================================================================
-      // 5. SPORTS QUANT EVALUATION (STERN DIFFUSION + POISSON + DE-VIG)
+      // 5. SPORTS QUANT EVALUATION v4.0 (Live Standings + Splits + Form + Intel
+      //    + 3-Way Soccer De-Vig + UFC/Tennis/Cricket/Rugby + Trap Risk Guard)
       // =========================================================================
       function evaluateSportsMatch(m) {
+        const SQ = window.EdgeOSSportsQuant;
+        const lg = String(m.league || 'NBA').toUpperCase();
         const recA = parseRecord(m.recordA);
         const recB = parseRecord(m.recordB);
-
-        // Sport-specific parameters
-        const sportCfg = {
-          NBA: { sigma: 12.0, hfa: 2.6, ptsScale: 24, model: 'stern' },
-          NFL: { sigma: 13.86, hfa: 2.2, ptsScale: 22, model: 'stern' },
-          MLB: { sigma: 4.3, hfa: 0.25, ptsScale: 6.5, model: 'stern' },
-          NHL: { baseRate: 3.05, hfaRate: 0.18, allowDraw: false, model: 'poisson' },
-          SOCCER: { baseRate: 1.38, hfaRate: 0.28, allowDraw: true, model: 'poisson' }
-        };
-        const cfg = sportCfg[m.league] || sportCfg.NBA;
+        const intel = (SQ && m.eventId) ? SQ.getCachedIntel(m.eventId) : null;
 
         let quantPA = 0.5;
         let drawP = 0;
         let formulaLabel = '';
+        let projMargin = null;
+        const notes = [];
 
-        if (cfg.model === 'poisson') {
-          const strDiff = (recA.wp - recB.wp);
-          const rateA = Math.max(0.45, cfg.baseRate + cfg.hfaRate * 0.5 + strDiff * 1.4);
-          const rateB = Math.max(0.45, cfg.baseRate - cfg.hfaRate * 0.5 - strDiff * 1.4);
-          const res = poissonLiveWinProb(m.scoreA || 0, m.scoreB || 0, rateA, rateB, m.remainFrac, cfg.allowDraw);
-          quantPA = res.pA;
-          drawP = res.pDraw;
-          formulaLabel = 'Skellam-Poisson (' + rateA.toFixed(2) + ' vs ' + rateB.toFixed(2) + ' exp goals, ' + Math.round(m.remainFrac * 100) + '% left)';
+        if (lg === 'TENNIS' && SQ) {
+          const te = SQ.evaluateTennisMatch(m);
+          quantPA = te.quantPA; drawP = 0; formulaLabel = te.formulaLabel;
+        } else if (lg === 'UFC' && SQ) {
+          const ue = SQ.evaluateUfcMatch(m);
+          quantPA = ue.quantPA; drawP = 0; formulaLabel = ue.formulaLabel;
+        } else if ((lg === 'CRICKET' || lg === 'RUGBY') && SQ) {
+          const ce = SQ.evaluateCricketOrRugby(m);
+          quantPA = ce.quantPA; drawP = 0; formulaLabel = ce.formulaLabel;
         } else {
-          // Pre-game expected margin from Pythagorean/W-L log-odds + Home Field Advantage
-          const eloMargin = lookupSportsPrior(m.teamA) - lookupSportsPrior(m.teamB);
-          const recMargin = (recA.wp - recB.wp) * cfg.ptsScale;
-          const recWeight = Math.min(0.65, (recA.games + recB.games) / 40);
-          const preMargin = (recWeight * recMargin) + ((1 - recWeight) * eloMargin) + cfg.hfa;
-          quantPA = sternLiveWinProb(m.scoreA || 0, m.scoreB || 0, preMargin, cfg.sigma, m.remainFrac);
-          formulaLabel = 'Stern Diffusion (prior ' + (preMargin >= 0 ? '+' : '') + preMargin.toFixed(1) + ', σ=' + cfg.sigma + ', ' + Math.round(m.remainFrac * 100) + '% left)';
+          const sportCfg = {
+            NBA: { sigma: 12.0, hfa: 2.6, ptsScale: 24, model: 'stern' },
+            NCAAB: { sigma: 11.2, hfa: 3.4, ptsScale: 22, model: 'stern' },
+            WNBA: { sigma: 11.5, hfa: 2.3, ptsScale: 22, model: 'stern' },
+            NCAAW: { sigma: 12.5, hfa: 3.0, ptsScale: 24, model: 'stern' },
+            BASKETBALL: { sigma: 12.0, hfa: 2.5, ptsScale: 23, model: 'stern' },
+            NFL: { sigma: 13.86, hfa: 2.2, ptsScale: 22, model: 'stern' },
+            NCAAF: { sigma: 15.8, hfa: 3.1, ptsScale: 26, model: 'stern' },
+            MLB: { sigma: 4.3, hfa: 0.25, ptsScale: 6.5, model: 'stern' },
+            NHL: { baseRate: 3.05, hfaRate: 0.18, allowDraw: false, model: 'poisson' },
+            SOCCER: { baseRate: 1.38, hfaRate: 0.28, allowDraw: true, model: 'poisson' }
+          };
+          const cfg = sportCfg[lg] || sportCfg.NBA;
+
+          // Live Standings Net Rating & Pythagorean expectation (fallback to static priors only if unavailable)
+          const stKey = (lg === 'SOCCER' && m.subLeague) ? m.subLeague.toUpperCase().replace(/\s+/g, '') : lg;
+          const stA = SQ ? SQ.lookupTeamStanding(stKey, m.teamA) : null;
+          const stB = SQ ? SQ.lookupTeamStanding(stKey, m.teamB) : null;
+
+          // Injury & B2B rest adjustments from Deep Event Intel
+          let injOutA = 0, injOutB = 0, injDiff = 0;
+          let b2bA = false, b2bB = false, restDiff = 0;
+          if (intel && SQ) {
+            const iA = SQ.lookupIntelTeam(intel.injuries, m.teamA);
+            const iB = SQ.lookupIntelTeam(intel.injuries, m.teamB);
+            if (iA) { injOutA = (iA.out || []).length; injDiff -= (injOutA * 0.025 + (iA.doubtful || []).length * 0.012); }
+            if (iB) { injOutB = (iB.out || []).length; injDiff += (injOutB * 0.025 + (iB.doubtful || []).length * 0.012); }
+            injDiff = Math.max(-0.14, Math.min(0.14, injDiff));
+
+            const rA = SQ.lookupIntelTeam(intel.rest, m.teamA);
+            const rB = SQ.lookupIntelTeam(intel.rest, m.teamB);
+            if (rA && rA.isB2B) { b2bA = true; restDiff -= 0.032; }
+            if (rB && rB.isB2B) { b2bB = true; restDiff += 0.032; }
+          }
+
+          if (cfg.model === 'poisson') {
+            const splitA = SQ ? SQ.parseSplitWinPct(m.recordsRawA, 'home') : null;
+            const splitB = SQ ? SQ.parseSplitWinPct(m.recordsRawB, 'road') : null;
+            const splitAdj = (splitA && splitB) ? (splitA.wp - splitB.wp) * 0.18 : 0;
+
+            let formDelta = 0;
+            if (lg === 'SOCCER' && SQ) {
+              formDelta = SQ.parseSoccerForm(m.formA) - SQ.parseSoccerForm(m.formB);
+              if (m.formA || m.formB) notes.push('Form');
+            }
+
+            let rateA, rateB;
+            if (stA && stB && stA.avgPf > 0 && stB.avgPf > 0 && stA.gp >= 3 && stB.gp >= 3) {
+              const kPrior = 8;
+              const regPfA = (stA.avgPf * stA.gp + cfg.baseRate * kPrior) / (stA.gp + kPrior);
+              const regPaA = (stA.avgPa * stA.gp + cfg.baseRate * kPrior) / (stA.gp + kPrior);
+              const regPfB = (stB.avgPf * stB.gp + cfg.baseRate * kPrior) / (stB.gp + kPrior);
+              const regPaB = (stB.avgPa * stB.gp + cfg.baseRate * kPrior) / (stB.gp + kPrior);
+              const baseA = Math.max(0.55, (regPfA + regPaB) * 0.5);
+              const baseB = Math.max(0.55, (regPfB + regPaA) * 0.5);
+              notes.push('LiveStandings');
+              rateA = Math.max(0.42, baseA + cfg.hfaRate * 0.5 + splitAdj + formDelta * 0.35 + (injDiff + restDiff) * 1.6);
+              rateB = Math.max(0.42, baseB - cfg.hfaRate * 0.5 - splitAdj - formDelta * 0.35 - (injDiff + restDiff) * 1.6);
+            } else {
+              let strDiff = (recA.wp - recB.wp);
+              if (splitA && splitB) strDiff = 0.7 * strDiff + 0.3 * (splitA.wp - splitB.wp);
+              rateA = Math.max(0.42, cfg.baseRate + cfg.hfaRate * 0.5 + strDiff * 0.65 + formDelta * 0.35 + (injDiff + restDiff) * 1.6);
+              rateB = Math.max(0.42, cfg.baseRate - cfg.hfaRate * 0.5 - strDiff * 0.65 - formDelta * 0.35 - (injDiff + restDiff) * 1.6);
+            }
+            const res = poissonLiveWinProb(m.scoreA || 0, m.scoreB || 0, rateA, rateB, m.remainFrac, cfg.allowDraw);
+            quantPA = res.pA;
+            drawP = res.pDraw;
+            formulaLabel = 'Skellam-Poisson (' + rateA.toFixed(2) + ' vs ' + rateB.toFixed(2) + ' exp, ' + Math.round((m.remainFrac || 1) * 100) + '% left' + (notes.length ? ' · ' + notes.join('+') : '') + ')';
+          } else {
+            const eloMargin = lookupSportsPrior(m.teamA) - lookupSportsPrior(m.teamB);
+            let preMargin;
+            if (stA && stB && stA.gp >= 3 && stB.gp >= 3) {
+              const netDiff = (stA.diff - stB.diff);
+              const pythMargin = (stA.pyth - stB.pyth) * cfg.ptsScale;
+              preMargin = 0.58 * netDiff + 0.27 * pythMargin + 0.15 * eloMargin + cfg.hfa;
+              notes.push('LiveNet');
+            } else {
+              const recMargin = (recA.wp - recB.wp) * cfg.ptsScale;
+              const recWeight = Math.min(0.65, (recA.games + recB.games) / 40);
+              preMargin = (recWeight * recMargin) + ((1 - recWeight) * eloMargin) + cfg.hfa;
+            }
+            // Home/Road split bump
+            const splitA = SQ ? SQ.parseSplitWinPct(m.recordsRawA, 'home') : null;
+            const splitB = SQ ? SQ.parseSplitWinPct(m.recordsRawB, 'road') : null;
+            if (splitA && splitB) {
+              preMargin += (splitA.wp - splitB.wp) * cfg.ptsScale * 0.14;
+              notes.push('Splits');
+            }
+            // Apply injury & B2B rest adjustments on points scale
+            if (injDiff !== 0) {
+              preMargin += injDiff * cfg.sigma * 2.2;
+              notes.push('Inj(' + injOutA + '/' + injOutB + ')');
+            }
+            if (restDiff !== 0) {
+              preMargin += restDiff * cfg.sigma * 1.8;
+              notes.push(b2bA ? 'A:B2B' : 'B:B2B');
+            }
+            const rf = m.remainFrac || 1.0;
+            quantPA = sternLiveWinProb(m.scoreA || 0, m.scoreB || 0, preMargin, cfg.sigma, rf);
+            projMargin = (m.scoreA || 0) - (m.scoreB || 0) + (preMargin * rf);
+            formulaLabel = 'Stern Diffusion (prior ' + (preMargin >= 0 ? '+' : '') + preMargin.toFixed(1) + ', σ=' + cfg.sigma + ', ' + Math.round(rf * 100) + '% left' + (notes.length ? ' · ' + notes.join('+') : '') + ')';
+          }
+
+          // Blend live ESPN win probability feed when game is actively live
+          if (m.isLive && intel && typeof intel.liveWinProbA === 'number') {
+            quantPA = clampProb(invLogit(0.5 * logit(quantPA) + 0.5 * logit(intel.liveWinProbA)));
+            formulaLabel += ' · ESPN Live WP';
+          }
         }
 
-        // De-vigged market implied probability (if Polymarket or Odds API or manual odds present)
+        // De-vigged market probability (3-way Power Method for Soccer when Draw odds present!)
         let deVig = null;
-        if (m.rawMarketA && m.rawMarketB) {
+        if (lg === 'SOCCER' && m.rawMarketA && m.rawMarketB && m.rawMarketDraw && SQ) {
+          deVig = SQ.powerDeVig3Way(m.rawMarketA, m.rawMarketDraw, m.rawMarketB);
+        } else if (m.rawMarketA && m.rawMarketB) {
           deVig = powerDeVig(m.rawMarketA, m.rawMarketB);
         }
 
-        // Blend only if user switched to 'sharp' ensemble mode
+        // Blend with Sharp Market + ESPN BPI/FPI Predictor only in Sharp Blend mode
         let finalPA = quantPA;
-        if (state.ensembleMode === 'sharp' && deVig) {
-          finalPA = clampProb(invLogit(0.65 * logit(quantPA) + 0.35 * logit(deVig.a)));
+        if (state.ensembleMode === 'sharp') {
+          if (deVig && intel && intel.predictor) {
+            finalPA = clampProb(invLogit(0.45 * logit(quantPA) + 0.35 * logit(deVig.a) + 0.20 * logit(intel.predictor.homeProb)));
+          } else if (deVig) {
+            finalPA = clampProb(invLogit(0.60 * logit(quantPA) + 0.40 * logit(deVig.a)));
+          } else if (intel && intel.predictor) {
+            finalPA = clampProb(invLogit(0.70 * logit(quantPA) + 0.30 * logit(intel.predictor.homeProb)));
+          }
         }
 
-        const pickIsA = finalPA >= 0.5;
+        const pickIsA = finalPA >= (1 - finalPA - drawP);
         const pickTeam = pickIsA ? m.teamA : m.teamB;
-        const pickProb = pickIsA ? finalPA : (1 - finalPA - drawP);
+        const pickProb = pickIsA ? finalPA : Math.max(0.01, 1 - finalPA - drawP);
         const marketPickProb = deVig ? (pickIsA ? deVig.a : deVig.b) : null;
         const kelly = computeKellyAndEdge(pickProb, marketPickProb);
-        const samplePenalty = (recA.games + recB.games) < 10 ? 4.5 : 1.5;
-        const ciHalf = Math.min(14, Math.max(2.0, (m.remainFrac * 7.5) + samplePenalty));
+        const samplePenalty = (recA.games + recB.games) < 10 ? 4.0 : 1.5;
+        const ciHalf = Math.min(14, Math.max(2.0, ((m.remainFrac || 1.0) * 7.5) + samplePenalty));
 
-        return {
+        const evObj = {
           quantPA: quantPA,
           finalPA: finalPA,
           drawP: drawP,
@@ -1454,9 +1573,19 @@
           kellyPct: kelly.kellyPct,
           stake: kelly.stake,
           ciHalf: ciHalf,
-          projMargin: cfg.model === 'stern' ? ((m.scoreA || 0) - (m.scoreB || 0) + ((lookupSportsPrior(m.teamA) - lookupSportsPrior(m.teamB) + cfg.hfa) * m.remainFrac)) : null,
-          formulaLabel: formulaLabel
+          projMargin: projMargin,
+          formulaLabel: formulaLabel,
+          intel: intel,
+          trapWarning: null
         };
+
+        if (SQ) {
+          const trap = SQ.assessTrapRisk(evObj, m, intel);
+          evObj.trapWarning = trap.trapWarning;
+          evObj.injuryOutPick = trap.injuryOutPick;
+          evObj.steamAgainst = trap.steamAgainst;
+        }
+        return evObj;
       }
 
 
@@ -1623,12 +1752,18 @@
         const parts = clockStr.split(':').map(Number);
         const minsLeftInPeriod = parts.length === 2 ? (parts[0] + (parts[1] || 0) / 60) : 0;
 
-        if (league === 'NBA') {
-          const total = 48;
-          const elapsed = Math.min(48, (Math.min(period, 4) - 1) * 12 + (12 - Math.min(12, minsLeftInPeriod)));
+        if (league === 'NBA' || league === 'WNBA') {
+          const total = league === 'WNBA' ? 40 : 48;
+          const qLen = total / 4;
+          const elapsed = Math.min(total, (Math.min(period, 4) - 1) * qLen + (qLen - Math.min(qLen, minsLeftInPeriod)));
           return Math.max(0.01, (total - elapsed) / total);
         }
-        if (league === 'NFL') {
+        if (league === 'NCAAB' || league === 'NCAAW') {
+          const total = 40;
+          const elapsed = Math.min(40, (Math.min(period, 2) - 1) * 20 + (20 - Math.min(20, minsLeftInPeriod)));
+          return Math.max(0.01, (total - elapsed) / total);
+        }
+        if (league === 'NFL' || league === 'NCAAF') {
           const total = 60;
           const elapsed = Math.min(60, (Math.min(period, 4) - 1) * 15 + (15 - Math.min(15, minsLeftInPeriod)));
           return Math.max(0.01, (total - elapsed) / total);
@@ -1648,12 +1783,13 @@
         return 0.5;
       }
 
-      async function fetchEspnLeague(league, url, healthLabel) {
+      async function fetchEspnLeague(league, url, healthLabel, sportPath, subLeague) {
         const key = 'ESPN ' + (healthLabel || league);
         try {
           const data = await fetchWithTimeout(url, 8000);
           const events = (data && data.events) ? data.events : [];
           const out = [];
+          const SQ = window.EdgeOSSportsQuant;
           for (let i = 0; i < events.length; i++) {
             const ev = events[i];
             const comp = ev.competitions && ev.competitions[0];
@@ -1683,35 +1819,37 @@
             const recA = home.records && home.records[0] ? home.records[0].summary : '';
             const recB = away.records && away.records[0] ? away.records[0].summary : '';
 
-            // Check if ESPN attached real moneyline/implied odds
-            let rawMarketA = null, rawMarketB = null;
-            if (comp.odds && comp.odds[0]) {
-              const o = comp.odds[0];
-              const hML = o.homeTeamOdds && o.homeTeamOdds.moneyLine ? Number(o.homeTeamOdds.moneyLine) : null;
-              const aML = o.awayTeamOdds && o.awayTeamOdds.moneyLine ? Number(o.awayTeamOdds.moneyLine) : null;
-              if (hML && aML) {
-                rawMarketA = hML < 0 ? (-hML) / (-hML + 100) : 100 / (hML + 100);
-                rawMarketB = aML < 0 ? (-aML) / (-aML + 100) : 100 / (aML + 100);
-              }
-            }
+            const parsedOdds = SQ ? SQ.parseEspnOdds(comp, league === 'SOCCER') : null;
 
             out.push({
-              id: 'espn_' + league + '_' + ev.id,
+              id: 'espn_' + (subLeague || league) + '_' + ev.id,
+              eventId: String(ev.id || ''),
+              sportPath: sportPath || '',
+              subLeague: subLeague || league,
               category: 'sports',
               league: league,
-              source: 'ESPN Live',
+              source: 'ESPN ' + (subLeague || league),
               teamA: teamA,
               teamB: teamB,
               recordA: recA,
               recordB: recB,
+              recordsRawA: home.records || [],
+              recordsRawB: away.records || [],
+              formA: home.form || '',
+              formB: away.form || '',
               scoreA: Number(home.score || 0),
               scoreB: Number(away.score || 0),
               isLive: statusState === 'in',
               statusText: ev.status && ev.status.type ? (ev.status.type.shortDetail || ev.status.type.detail || 'Scheduled') : 'Scheduled',
               startTime: ev.date || null,
               remainFrac: parseEspnRemainFrac(league, ev.status),
-              rawMarketA: rawMarketA,
-              rawMarketB: rawMarketB
+              rawMarketA: parsedOdds ? parsedOdds.rawMarketA : null,
+              rawMarketB: parsedOdds ? parsedOdds.rawMarketB : null,
+              rawMarketDraw: parsedOdds ? parsedOdds.rawMarketDraw : null,
+              steamA: parsedOdds ? parsedOdds.steamA : 0,
+              spread: parsedOdds ? parsedOdds.spread : null,
+              overUnder: parsedOdds ? parsedOdds.overUnder : null,
+              oddsBook: parsedOdds ? parsedOdds.book : ''
             });
           }
           state.feedHealth[key] = { ok: true, count: out.length, msg: out.length + ' active/upcoming' };
@@ -1720,6 +1858,107 @@
           if (!state.feedHealth[key] || !state.feedHealth[key].ok) {
             state.feedHealth[key] = { ok: false, count: 0, msg: 'Blocked or offline' };
           }
+          return [];
+        }
+      }
+
+      async function fetchEspnUfc() {
+        const key = 'ESPN UFC';
+        try {
+          const data = await fetchWithTimeout('https://site.api.espn.com/apis/site/v2/sports/mma/ufc/scoreboard', 8000);
+          const events = (data && data.events) ? data.events : [];
+          const out = [];
+          events.forEach(function (ev) {
+            const comps = Array.isArray(ev.competitions) ? ev.competitions : [];
+            comps.forEach(function (comp) {
+              const competitors = comp.competitors || [];
+              if (competitors.length < 2) return;
+              const st = comp.status && comp.status.type ? comp.status.type.state : 'pre';
+              if (st === 'post') return;
+              const f0 = competitors[0], f1 = competitors[1];
+              const nameA = (f0.athlete && f0.athlete.displayName) || 'Fighter A';
+              const nameB = (f1.athlete && f1.athlete.displayName) || 'Fighter B';
+              const parsedOdds = window.EdgeOSSportsQuant ? window.EdgeOSSportsQuant.parseEspnOdds(comp, false) : null;
+              out.push({
+                id: 'espn_ufc_' + (comp.id || ev.id),
+                eventId: String(ev.id || ''),
+                sportPath: 'mma/ufc',
+                subLeague: 'UFC',
+                category: 'sports',
+                league: 'UFC',
+                source: ev.shortName || 'UFC Live',
+                teamA: nameA,
+                teamB: nameB,
+                recordA: (f0.records && f0.records[0]) ? f0.records[0].summary : '',
+                recordB: (f1.records && f1.records[0]) ? f1.records[0].summary : '',
+                scoreA: 0,
+                scoreB: 0,
+                isLive: st === 'in',
+                statusText: (comp.status && comp.status.type && comp.status.type.shortDetail) || ev.name || 'Fight Card',
+                startTime: comp.date || ev.date || null,
+                remainFrac: st === 'in' ? 0.5 : 1.0,
+                rawMarketA: parsedOdds ? parsedOdds.rawMarketA : null,
+                rawMarketB: parsedOdds ? parsedOdds.rawMarketB : null,
+                steamA: parsedOdds ? parsedOdds.steamA : 0,
+                oddsBook: parsedOdds ? parsedOdds.book : ''
+              });
+            });
+          });
+          state.feedHealth[key] = { ok: true, count: out.length, msg: out.length + ' live/upcoming bouts' };
+          return out;
+        } catch (e) {
+          state.feedHealth[key] = { ok: false, count: 0, msg: 'Blocked or offline' };
+          return [];
+        }
+      }
+
+      async function fetchEspnTennis(tour, path) {
+        const key = 'ESPN ' + tour;
+        try {
+          const data = await fetchWithTimeout('https://site.api.espn.com/apis/site/v2/sports/' + path, 8000);
+          const events = (data && data.events) ? data.events : [];
+          const out = [];
+          events.forEach(function (ev) {
+            const groups = Array.isArray(ev.groupings) ? ev.groupings : [];
+            groups.forEach(function (g) {
+              const comps = Array.isArray(g.competitions) ? g.competitions : [];
+              comps.forEach(function (comp) {
+                const st = comp.status && comp.status.type ? comp.status.type.state : 'pre';
+                if (st === 'post') return;
+                const c = comp.competitors || [];
+                if (c.length < 2) return;
+                const p0 = c[0], p1 = c[1];
+                const n0 = (p0.athlete && p0.athlete.displayName) || (p0.roster && p0.roster.displayName) || 'Player A';
+                const n1 = (p1.athlete && p1.athlete.displayName) || (p1.roster && p1.roster.displayName) || 'Player B';
+                const sets0 = (p0.linescores || []).filter(function (ls) { return ls && ls.winner; }).length;
+                const sets1 = (p1.linescores || []).filter(function (ls) { return ls && ls.winner; }).length;
+                out.push({
+                  id: 'espn_' + tour.toLowerCase() + '_' + (comp.id || (n0 + '_' + n1)),
+                  category: 'sports',
+                  league: 'TENNIS',
+                  subLeague: tour,
+                  source: (ev.name || tour) + ' · ' + tour,
+                  teamA: n0,
+                  teamB: n1,
+                  rankA: p0.curatedRank && p0.curatedRank.current > 0 ? p0.curatedRank.current : 0,
+                  rankB: p1.curatedRank && p1.curatedRank.current > 0 ? p1.curatedRank.current : 0,
+                  scoreA: sets0,
+                  scoreB: sets1,
+                  bo: String(ev.name || '').match(/Wimbledon|US Open|French Open|Australian Open/i) && tour === 'ATP' ? 5 : 3,
+                  isLive: st === 'in',
+                  statusText: (st === 'in' ? 'LIVE Sets · ' : '') + tour,
+                  startTime: comp.date || ev.date || null,
+                  remainFrac: st === 'in' ? 0.55 : 1.0,
+                  rawMarketA: null,
+                  rawMarketB: null
+                });
+              });
+            });
+          });
+          state.feedHealth[key] = { ok: true, count: out.length, msg: out.length + ' active matches' };
+          return out;
+        } catch (e) {
+          state.feedHealth[key] = { ok: false, count: 0, msg: 'Blocked or offline' };
           return [];
         }
       }
@@ -1733,67 +1972,106 @@
         } catch (e) { return null; }
         if (!Array.isArray(outcomes) || outcomes.length !== 2 || prices.length !== 2) return null;
         const p0 = Number(prices[0]), p1 = Number(prices[1]);
-        if (isNaN(p0) || isNaN(p1) || p0 <= 0.01 || p1 <= 0.01) return null;
+        if (isNaN(p0) || isNaN(p1) || p0 <= 0.015 || p1 <= 0.015 || p0 >= 0.985 || p1 >= 0.985) return null;
 
         let tA = String(outcomes[0]).trim();
         let tB = String(outcomes[1]).trim();
-        // Replace ambiguous Yes/No with actual team names parsed from title
         if ((tA.toLowerCase() === 'yes' && tB.toLowerCase() === 'no') || (tA.toLowerCase() === 'no' && tB.toLowerCase() === 'yes')) {
           const vsMatch = title.match(/([A-Za-z0-9 .\-']+?)\s+(?:vs\.?|v\.?)\s+([A-Za-z0-9 .\-']+)/i);
           if (vsMatch) {
-            tA = vsMatch[1].replace(/^Will\s+/i, '').trim();
-            tB = vsMatch[2].replace(/\?.*$/, '').trim();
+            tA = vsMatch[1].replace(/^Will\s+/i, '').replace(/^(Dota 2|Counter-Strike|VALORANT|Rainbow Six Siege|League of Legends|Big Bash League|Test Match|W\d+|M\d+):\s*/i, '').trim();
+            tB = vsMatch[2].replace(/\s*\(BO\d\).*$/i, '').replace(/\?.*$/, '').trim();
           } else {
-            return null; // Skip non-head-to-head Yes/No markets so UI never shows confusing YES/NO
+            return null;
           }
         }
         return { teamA: tA, teamB: tB, rawMarketA: p0, rawMarketB: p1 };
       }
 
-      async function fetchPolymarketEsports() {
-        const key = 'Polymarket Esports';
+      async function fetchPolymarketAllGames() {
+        const key = 'Polymarket Markets';
         try {
-          const data = await fetchWithTimeout('https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=esports&limit=40', 8000);
-          const events = Array.isArray(data) ? data : [];
-          const out = [];
-          for (let i = 0; i < events.length; i++) {
-            const ev = events[i];
-            const mkts = ev.markets || [];
-            if (!mkts.length) continue;
-            const parsed = parsePolymarketMatchup(ev.title, mkts[0]);
-            if (!parsed) continue;
-            const low = (ev.title + ' ' + (ev.description || '')).toLowerCase();
-            let game = 'ESPORTS';
-            if (low.includes('mobile legends') || low.includes('mlbb') || low.includes('m8 ') || low.includes('mpl')) game = 'MLBB';
-            else if (low.includes('valorant') || low.includes('vct')) game = 'VALORANT';
-            else if (low.includes('cs2') || low.includes('counter-strike') || low.includes('blast') || low.includes('esl')) game = 'CS2';
-            else if (low.includes('league of legends') || low.includes('lck') || low.includes('lpl') || low.includes('lec')) game = 'LOL';
-            else if (low.includes('dota')) game = 'DOTA2';
+          const urls = [
+            'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=games&limit=50&order=volume24hr&ascending=false',
+            'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=games&limit=50&offset=50&order=volume24hr&ascending=false',
+            'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=rainbow-six-siege&limit=20',
+            'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=counter-strike-2&limit=20'
+          ];
+          const chunks = await Promise.all(urls.map(u => fetchWithTimeout(u, 8000).catch(() => [])));
+          const seen = new Set();
+          const sportsOut = [];
+          const esportsOut = [];
 
-            out.push({
-              id: 'poly_esp_' + ev.id,
-              category: 'esports',
-              league: game,
-              source: 'Polymarket Live',
-              tournament: ev.title,
-              teamA: parsed.teamA,
-              teamB: parsed.teamB,
-              seriesA: 0,
-              seriesB: 0,
-              bo: low.includes('bo5') ? 5 : (low.includes('bo1') ? 1 : 3),
-              isLive: Boolean(ev.live),
-              statusText: ev.live ? 'LIVE MARKET' : 'Upcoming Market',
-              startTime: ev.startDate || ev.endDate || null,
-              rawMarketA: parsed.rawMarketA,
-              rawMarketB: parsed.rawMarketB,
-              volume: Number(ev.volume || 0)
+          chunks.forEach(data => {
+            if (!Array.isArray(data)) return;
+            data.forEach(ev => {
+              if (!ev || seen.has(ev.id)) return;
+              seen.add(ev.id);
+              const title = String(ev.title || '');
+              if (title.includes('More Markets')) return;
+              const mkts = ev.markets || [];
+              if (!mkts.length) return;
+              const parsed = parsePolymarketMatchup(title, mkts[0]);
+              if (!parsed) return;
+
+              const tagSlugs = (ev.tags || []).map(t => String(t.slug || '').toLowerCase());
+              const low = (title + ' ' + tagSlugs.join(' ')).toLowerCase();
+
+              let game = null, isSport = false;
+              if (low.includes('mobile legends') || low.includes('mlbb') || low.includes('mpl')) game = 'MLBB';
+              else if (low.includes('honor of kings') || low.includes('hok')) game = 'HOK';
+              else if (low.includes('rainbow six') || low.includes('r6') || tagSlugs.includes('rainbow-six-siege')) game = 'R6';
+              else if (low.includes('rocket league') || tagSlugs.includes('rocket-league')) game = 'RL';
+              else if (low.includes('call of duty') || tagSlugs.includes('call-of-duty')) game = 'COD';
+              else if (low.includes('overwatch') || tagSlugs.includes('overwatch')) game = 'OW';
+              else if (low.includes('valorant') || low.includes('vct')) game = 'VALORANT';
+              else if (low.includes('counter-strike') || low.includes('cs2') || tagSlugs.includes('counter-strike-2')) game = 'CS2';
+              else if (low.includes('league of legends') || low.includes('lck') || low.includes('lpl') || low.includes('lec')) game = 'LOL';
+              else if (low.includes('dota') || tagSlugs.includes('dota-2')) game = 'DOTA2';
+              else if (tagSlugs.includes('cricket') || low.includes('cricket') || low.includes('big bash') || low.includes('test match')) { game = 'CRICKET'; isSport = true; }
+              else if (tagSlugs.includes('tennis') || /\b(atp|wta|m15|m25|w15|w25|challenger)\b/i.test(low)) { game = 'TENNIS'; isSport = true; }
+              else if (tagSlugs.includes('ufc') || low.includes('ufc')) { game = 'UFC'; isSport = true; }
+              else if (tagSlugs.includes('soccer') || /\b(fc|afc|united|city|la liga|serie a|bundesliga)\b/i.test(low)) { game = 'SOCCER'; isSport = true; }
+              else if (tagSlugs.includes('nba')) { game = 'NBA'; isSport = true; }
+              else if (tagSlugs.includes('nfl')) { game = 'NFL'; isSport = true; }
+              else if (tagSlugs.includes('cfb') || tagSlugs.includes('ncaaf')) { game = 'NCAAF'; isSport = true; }
+              else if (tagSlugs.includes('nhl')) { game = 'NHL'; isSport = true; }
+              else if (tagSlugs.includes('basketball') || tagSlugs.includes('ncaab')) { game = 'BASKETBALL'; isSport = true; }
+              else { return; }
+
+              const obj = {
+                id: 'poly_' + ev.id,
+                category: isSport ? 'sports' : (game === 'LOL' ? 'lol' : 'esports'),
+                league: game,
+                source: 'Polymarket Live',
+                tournament: title,
+                teamA: parsed.teamA,
+                teamB: parsed.teamB,
+                scoreA: 0,
+                scoreB: 0,
+                seriesA: 0,
+                seriesB: 0,
+                bo: low.includes('bo5') ? 5 : (low.includes('bo1') ? 1 : 3),
+                isLive: Boolean(ev.live),
+                statusText: ev.live ? 'LIVE MARKET' : 'Live Odds',
+                startTime: ev.startDate || ev.endDate || null,
+                remainFrac: 1.0,
+                rawMarketA: parsed.rawMarketA,
+                rawMarketB: parsed.rawMarketB,
+                oddsBook: 'Polymarket',
+                volume: Number(ev.volume || 0)
+              };
+              if (isSport) sportsOut.push(obj);
+              else esportsOut.push(obj);
             });
-          }
-          state.feedHealth[key] = { ok: true, count: out.length, msg: out.length + ' real markets' };
-          return out;
+          });
+
+          const total = sportsOut.length + esportsOut.length;
+          state.feedHealth[key] = { ok: true, count: total, msg: sportsOut.length + ' sports · ' + esportsOut.length + ' esports' };
+          return { sports: sportsOut, esports: esportsOut };
         } catch (e) {
           state.feedHealth[key] = { ok: false, count: 0, msg: 'Blocked or offline' };
-          return [];
+          return { sports: [], esports: [] };
         }
       }
 
@@ -2066,35 +2344,27 @@
         state.loading = true;
         const icon = document.getElementById('refreshIcon');
         if (icon) icon.classList.add('animate-spin');
-        document.getElementById('feedStatusText').textContent = 'Syncing live feeds...';
+        document.getElementById('feedStatusText').textContent = 'Syncing live sports & esports feeds...';
 
         function espnDateOffset(offsetDays) {
           const d = new Date(Date.now() + offsetDays * 86400000);
           return d.getUTCFullYear() + String(d.getUTCMonth() + 1).padStart(2, '0') + String(d.getUTCDate()).padStart(2, '0');
         }
-        async function fetchEspnMultiDay(league, baseUrl, healthLabel) {
+        async function fetchEspnMultiDay(league, baseUrl, healthLabel, sportPath, subLeague, daysCount) {
           const hLabel = healthLabel || league;
-          // Always hit default live /scoreboard (guaranteed current US slate even on Manila mornings!)
-          // PLUS yesterday/today/tomorrow UTC dates, deduplicated by event ID.
-          const urls = [
-            baseUrl,
-            baseUrl + '?dates=' + espnDateOffset(-1),
-            baseUrl + '?dates=' + espnDateOffset(0),
-            baseUrl + '?dates=' + espnDateOffset(1),
-            baseUrl + '?dates=' + espnDateOffset(2)
-          ];
-          const results = await Promise.all(urls.map(u => fetchEspnLeague(league, u, hLabel).catch(() => [])));
+          const urls = [baseUrl, baseUrl + '?dates=' + espnDateOffset(0), baseUrl + '?dates=' + espnDateOffset(1)];
+          if (daysCount === 5) {
+            urls.push(baseUrl + '?dates=' + espnDateOffset(-1));
+            urls.push(baseUrl + '?dates=' + espnDateOffset(2));
+          }
+          const results = await Promise.all(urls.map(u => fetchEspnLeague(league, u, hLabel, sportPath, subLeague || hLabel).catch(() => [])));
           const seen = new Set();
           const merged = [];
           results.forEach(arr => {
             arr.forEach(m => {
-              if (!seen.has(m.id)) {
-                seen.add(m.id);
-                merged.push(m);
-              }
+              if (!seen.has(m.id)) { seen.add(m.id); merged.push(m); }
             });
           });
-          // Keep accurate count in feedHealth after deduping
           const key = 'ESPN ' + hLabel;
           if (state.feedHealth[key] && state.feedHealth[key].ok) {
             state.feedHealth[key].count = merged.length;
@@ -2103,31 +2373,106 @@
           return merged;
         }
 
-        const [nba, nfl, nhl, mlb, epl, ucl, riotLol, polyEsp, dotaLive, panda, eqSync] = await Promise.all([
-          fetchEspnMultiDay('NBA', 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard', 'NBA'),
-          fetchEspnMultiDay('NFL', 'https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard', 'NFL'),
-          fetchEspnMultiDay('NHL', 'https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/scoreboard', 'NHL'),
-          fetchEspnMultiDay('MLB', 'https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/scoreboard', 'MLB'),
-          fetchEspnMultiDay('SOCCER', 'https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard', 'EPL'),
-          fetchEspnMultiDay('SOCCER', 'https://site.api.espn.com/apis/site/v2/sports/soccer/uefa.champions/scoreboard', 'UCL'),
+        const SQ = window.EdgeOSSportsQuant;
+        const EQ = window.EdgeOSEsportsQuant;
+
+        const [
+          nba, ncaab, wnba, ncaaw, nfl, ncaaf, nhl, mlb,
+          epl, laliga, seriea, bundes, ligue1, ucl, uel, mls,
+          ufc, atp, wta, rugby,
+          riotLol, polyAll, dotaLive, panda, eqSync, bo3Sync, stSync
+        ] = await Promise.all([
+          fetchEspnMultiDay('NBA', 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard', 'NBA', 'basketball/nba', 'NBA', 5),
+          fetchEspnMultiDay('NCAAB', 'https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard', 'NCAAB', 'basketball/mens-college-basketball', 'NCAAB', 3),
+          fetchEspnMultiDay('WNBA', 'https://site.api.espn.com/apis/site/v2/sports/basketball/wnba/scoreboard', 'WNBA', 'basketball/wnba', 'WNBA', 3),
+          fetchEspnMultiDay('NCAAW', 'https://site.api.espn.com/apis/site/v2/sports/basketball/womens-college-basketball/scoreboard', 'NCAAW', 'basketball/womens-college-basketball', 'NCAAW', 3),
+          fetchEspnMultiDay('NFL', 'https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard', 'NFL', 'football/nfl', 'NFL', 5),
+          fetchEspnMultiDay('NCAAF', 'https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard', 'NCAAF', 'football/college-football', 'NCAAF', 3),
+          fetchEspnMultiDay('NHL', 'https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/scoreboard', 'NHL', 'hockey/nhl', 'NHL', 5),
+          fetchEspnMultiDay('MLB', 'https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/scoreboard', 'MLB', 'baseball/mlb', 'MLB', 3),
+          fetchEspnMultiDay('SOCCER', 'https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard', 'EPL', 'soccer/eng.1', 'EPL', 3),
+          fetchEspnMultiDay('SOCCER', 'https://site.api.espn.com/apis/site/v2/sports/soccer/esp.1/scoreboard', 'LaLiga', 'soccer/esp.1', 'LaLiga', 3),
+          fetchEspnMultiDay('SOCCER', 'https://site.api.espn.com/apis/site/v2/sports/soccer/ita.1/scoreboard', 'SerieA', 'soccer/ita.1', 'SerieA', 3),
+          fetchEspnMultiDay('SOCCER', 'https://site.api.espn.com/apis/site/v2/sports/soccer/ger.1/scoreboard', 'Bundesliga', 'soccer/ger.1', 'Bundesliga', 3),
+          fetchEspnMultiDay('SOCCER', 'https://site.api.espn.com/apis/site/v2/sports/soccer/fra.1/scoreboard', 'Ligue1', 'soccer/fra.1', 'Ligue1', 3),
+          fetchEspnMultiDay('SOCCER', 'https://site.api.espn.com/apis/site/v2/sports/soccer/uefa.champions/scoreboard', 'UCL', 'soccer/uefa.champions', 'UCL', 3),
+          fetchEspnMultiDay('SOCCER', 'https://site.api.espn.com/apis/site/v2/sports/soccer/uefa.europa/scoreboard', 'UEL', 'soccer/uefa.europa', 'UEL', 3),
+          fetchEspnMultiDay('SOCCER', 'https://site.api.espn.com/apis/site/v2/sports/soccer/usa.1/scoreboard', 'MLS', 'soccer/usa.1', 'MLS', 3),
+          fetchEspnUfc(),
+          fetchEspnTennis('ATP', 'tennis/atp/scoreboard'),
+          fetchEspnTennis('WTA', 'tennis/wta/scoreboard'),
+          fetchEspnLeague('RUGBY', 'https://site.api.espn.com/apis/site/v2/sports/rugby/180659/scoreboard', 'Rugby', 'rugby/180659', 'RUGBY'),
           fetchRiotLolEsports(),
-          fetchPolymarketEsports(),
+          fetchPolymarketAllGames(),
           fetchOpenDotaLive(),
           fetchPandaScore(),
-          window.EdgeOSEsportsQuant ? window.EdgeOSEsportsQuant.syncOpenDotaProRatingsAndHeroes(baseLookupGlicko) : Promise.resolve(null)
+          EQ ? EQ.syncOpenDotaProRatingsAndHeroes(baseLookupGlicko) : Promise.resolve(null),
+          EQ ? EQ.syncBo3Esports(baseLookupGlicko) : Promise.resolve(null),
+          SQ ? SQ.syncEspnStandings(false) : Promise.resolve(null)
         ]);
 
+        if (stSync) {
+          state.feedHealth['ESPN Live Standings'] = {
+            ok: stSync.ok,
+            count: stSync.teams,
+            msg: stSync.leagues + ' leagues · ' + stSync.teams + ' teams'
+          };
+        }
         if (eqSync) {
           state.feedHealth['Auto-Glicko2 & Heroes'] = {
             ok: eqSync.ok,
             count: eqSync.trackedTeams,
-            msg: eqSync.trackedTeams + ' live-rated teams · ' + eqSync.heroCount + ' heroes'
+            msg: eqSync.trackedTeams + ' teams · ' + eqSync.heroCount + ' heroes'
+          };
+        }
+        if (bo3Sync) {
+          const bo3Tot = bo3Sync.cs2.length + bo3Sync.valorant.length + bo3Sync.lol.length + bo3Sync.dota2.length;
+          state.feedHealth['BO3.gg Esports'] = {
+            ok: bo3Sync.ok,
+            count: bo3Tot,
+            msg: bo3Sync.cs2.length + ' CS2 · ' + bo3Sync.valorant.length + ' VAL · ' + bo3Sync.dota2.length + ' Dota · ' + bo3Sync.lol.length + ' LoL'
           };
         }
 
-        const rawLiveSports = [].concat(nba, nfl, nhl, mlb, epl, ucl);
+        const polySports = (polyAll && polyAll.sports) ? polyAll.sports : [];
+        const polyEsports = (polyAll && polyAll.esports) ? polyAll.esports : [];
+
+        function normPair(a, b) {
+          return String(a || '').toLowerCase().replace(/[^a-z0-9]/g, '') + '|' + String(b || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        }
+        function namesRoughlyMatch(a, b) {
+          const ka = String(a || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+          const kb = String(b || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+          if (ka.length < 3 || kb.length < 3) return false;
+          return ka === kb || ka.includes(kb) || kb.includes(ka);
+        }
+        function attachPolyOdds(targetList, polyList) {
+          const unmatched = [];
+          polyList.forEach(pm => {
+            const hit = targetList.find(m =>
+              (namesRoughlyMatch(m.teamA, pm.teamA) && namesRoughlyMatch(m.teamB, pm.teamB)) ||
+              (namesRoughlyMatch(m.teamA, pm.teamB) && namesRoughlyMatch(m.teamB, pm.teamA))
+            );
+            if (hit) {
+              if (!hit.rawMarketA || !hit.rawMarketB) {
+                const sameOrder = namesRoughlyMatch(hit.teamA, pm.teamA);
+                hit.rawMarketA = sameOrder ? pm.rawMarketA : pm.rawMarketB;
+                hit.rawMarketB = sameOrder ? pm.rawMarketB : pm.rawMarketA;
+                hit.oddsBook = 'Polymarket';
+              }
+            } else {
+              unmatched.push(pm);
+            }
+          });
+          return unmatched;
+        }
+
+        const rawLiveSports = [].concat(nba, ncaab, wnba, ncaaw, nfl, ncaaf, nhl, mlb, epl, laliga, seriea, bundes, ligue1, ucl, uel, mls, ufc, atp, wta, rugby);
+        const unmatchedPolySports = attachPolyOdds(rawLiveSports, polySports);
+        const allSports = rawLiveSports.concat(unmatchedPolySports);
+
         const espnConnected = Object.keys(state.feedHealth).some(k => k.startsWith('ESPN ') && state.feedHealth[k].ok === true);
-        const esportsApiConnected = ['Riot LoL Esports', 'OpenDota Live', 'Polymarket Esports', 'PandaScore API'].some(k => state.feedHealth[k] && state.feedHealth[k].ok === true);
+        const esportsApiConnected = ['Riot LoL Esports', 'OpenDota Live', 'BO3.gg Esports', 'Polymarket Markets', 'PandaScore API'].some(k => state.feedHealth[k] && state.feedHealth[k].ok === true);
         state.liveConnected = espnConnected || esportsApiConnected;
 
         const finishedSet = new Set();
@@ -2144,7 +2489,6 @@
             const k1 = (vm.teamA + '|' + vm.teamB).toLowerCase();
             const k2 = (vm.teamB + '|' + vm.teamA).toLowerCase();
             const minsSinceStart = (Date.now() - new Date(vm.startTime).getTime()) / 60000;
-            // Auto-hide once match window passes or if already finished
             if (!seen.has(k1) && !seen.has(k2) && !finishedSet.has(k1) && minsSinceStart < maxPastMins) {
               out.push(Object.assign({}, vm));
             }
@@ -2152,8 +2496,19 @@
           return out;
         }
 
-        // If ESPN is live, show 100% live ESPN games ONLY (zero static fallback!). Only fall back to upcoming schedule if preview blocks network.
-        const liveSports = mergeVerified(rawLiveSports, VERIFIED_REAL_SPORTS, !espnConnected, 15);
+        function dedupeMatches(arr) {
+          const seen = new Set();
+          const out = [];
+          arr.forEach(m => {
+            const p1 = normPair(m.teamA, m.teamB);
+            const p2 = normPair(m.teamB, m.teamA);
+            const k = m.league + ':' + (p1 < p2 ? p1 : p2);
+            if (!seen.has(k)) { seen.add(k); out.push(m); }
+          });
+          return out;
+        }
+
+        const liveSports = mergeVerified(allSports, VERIFIED_REAL_SPORTS, !espnConnected, 15);
         await fetchSharpOddsAPI(liveSports);
 
         liveSports.sort(function(a, b) {
@@ -2161,25 +2516,37 @@
           return new Date(a.startTime || 0) - new Date(b.startTime || 0);
         });
 
-        // Route LoL matches from Riot Official + PandaScore + Polymarket into dedicated LoL tab
-        const externalLol = [].concat(
+        // Preload Deep Event Intel (Injuries, BPI/FPI, Rest/B2B) for top 6 live/soonest ESPN sports games
+        if (SQ) {
+          const topIntel = liveSports.filter(m => m.eventId && m.sportPath && ['NBA','NFL','NHL','SOCCER','NCAAB','NCAAF'].includes(m.league)).slice(0, 6);
+          Promise.all(topIntel.map(m => SQ.fetchEventIntel(m.sportPath, m.eventId, m.startTime))).then(res => {
+            if (res.some(Boolean)) renderAll();
+          }).catch(() => {});
+        }
+
+        // Route LoL matches from Riot Official + BO3.gg + PandaScore + Polymarket
+        const bo3Lol = bo3Sync ? bo3Sync.lol : [];
+        const externalLol = dedupeMatches([].concat(
           riotLol,
-          panda.filter(m => m.league === 'LOL').map(m => Object.assign({}, m, { category: 'lol', league: 'INTL' })),
-          polyEsp.filter(m => m.league === 'LOL').map(m => Object.assign({}, m, { category: 'lol', league: 'INTL' }))
-        );
-        const liveLol = mergeVerified(externalLol, VERIFIED_REAL_LOL, true, 150);
+          bo3Lol,
+          panda.filter(m => m.league === 'LOL').map(m => Object.assign({}, m, { category: 'lol', league: 'INTL' }))
+        ));
+        const unmatchedPolyLol = attachPolyOdds(externalLol, polyEsports.filter(m => m.league === 'LOL').map(m => Object.assign({}, m, { category: 'lol', league: 'INTL' })));
+        const liveLol = mergeVerified(externalLol.concat(unmatchedPolyLol), VERIFIED_REAL_LOL, true, 150);
         liveLol.sort(function(a, b) {
           if (a.isLive !== b.isLive) return a.isLive ? -1 : 1;
           return new Date(a.startTime || 0) - new Date(b.startTime || 0);
         });
 
-        // Other Esports (MLBB, VALORANT, CS2, Dota 2)
-        const otherEsportsRaw = [].concat(
-          panda.filter(m => m.league !== 'LOL'),
+        // All Other Esports (CS2, VALORANT, Dota 2, MLBB, R6, RL, COD, OW, HOK)
+        const bo3Other = bo3Sync ? [].concat(bo3Sync.cs2, bo3Sync.valorant, bo3Sync.dota2) : [];
+        const otherEsportsBase = dedupeMatches([].concat(
           dotaLive,
-          polyEsp.filter(m => m.league !== 'LOL')
-        );
-        const liveEsports = mergeVerified(otherEsportsRaw, VERIFIED_REAL_ESPORTS, true, 55);
+          bo3Other,
+          panda.filter(m => m.league !== 'LOL')
+        ));
+        const unmatchedPolyEsp = attachPolyOdds(otherEsportsBase, polyEsports.filter(m => m.league !== 'LOL'));
+        const liveEsports = mergeVerified(otherEsportsBase.concat(unmatchedPolyEsp), VERIFIED_REAL_ESPORTS, true, 55);
         liveEsports.sort(function(a, b) {
           if (a.isLive !== b.isLive) return a.isLive ? -1 : 1;
           return new Date(a.startTime || 0) - new Date(b.startTime || 0);
@@ -2253,11 +2620,11 @@
         eBtn.className = isEsports ? 'm3-ripple py-2 px-2 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 bg-cyan-400 text-black shadow-md' : idleCls;
 
         if (isSports) {
-          document.getElementById('engineFormulaSub').textContent = 'Stern Diffusion + Skellam-Poisson + Power De-Vig';
+          document.getElementById('engineFormulaSub').textContent = 'Live Standings + Stern/Skellam + 3-Way De-Vig + Injuries/BPI + Trap Guard';
         } else if (isLol) {
-          document.getElementById('engineFormulaSub').textContent = 'Riot LoL API + Blue-Side (+3.2%) + Fearless Draft MC + Live Gold';
+          document.getElementById('engineFormulaSub').textContent = 'Riot LoL + BO3.gg + Blue-Side (+3.2%) + 5v5 Draft + Live Gold';
         } else if (isEsports) {
-          document.getElementById('engineFormulaSub').textContent = 'Glicko-2 + 2,500-Sim Map-Pool Monte Carlo + Live Gold';
+          document.getElementById('engineFormulaSub').textContent = 'BO3.gg Auto-Glicko + OpenDota Top-300 + 2,500-Sim MC + 5v5 Draft';
         }
 
         // Quant bar & filter bar visibility
@@ -2274,7 +2641,6 @@
         // Feed status text
         const activeCatList = isSports ? getActiveList('sports') : (isLol ? getActiveList('lol') : getActiveList('esports'));
         const liveNow = activeCatList.filter(m => m.isLive).length;
-        const syncStr = state.lastSync ? state.lastSync.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' }) : '';
         const listLen = activeCatList.length;
         const dot = document.getElementById('feedPulseDot');
         const nextTxt = state.refreshSec > 0 ? (' · next sync ' + state.countdownSec + 's') : ' · manual';
@@ -2282,7 +2648,7 @@
           document.getElementById('feedStatusText').textContent = liveNow + ' LIVE · ' + listLen + ' live-synced' + nextTxt;
           dot.className = 'w-2 h-2 rounded-full bg-emerald-400 live-dot shrink-0';
         } else if (state.lastSync) {
-          document.getElementById('feedStatusText').textContent = 'Preview offline (open Netlify URL for 15s live scores)';
+          document.getElementById('feedStatusText').textContent = 'Live feeds offline — check connection or tap Retry';
           dot.className = 'w-2 h-2 rounded-full bg-amber-400 shrink-0';
         } else {
           document.getElementById('feedStatusText').textContent = 'Connecting to live feeds...';
@@ -2315,18 +2681,41 @@
         const bar = document.getElementById('filterBar');
         const isSports = state.tab === 'sports';
         const isLol = state.tab === 'lol';
-        const chips = isSports
-          ? ['ALL', 'LIVE', 'NBA', 'NFL', 'NHL', 'MLB', 'SOCCER']
-          : (isLol
-            ? ['ALL', 'LIVE', 'LCK', 'LPL', 'LEC', 'LCS', 'INTL', 'TIER-2']
-            : ['ALL', 'LIVE', 'MLBB', 'VALORANT', 'CS2', 'DOTA2']);
+        const all = getActiveList(state.tab);
+        const counts = { ALL: all.length, LIVE: 0 };
+        all.forEach(m => {
+          if (m.isLive) counts.LIVE++;
+          counts[m.league] = (counts[m.league] || 0) + 1;
+        });
+
+        let chips;
+        if (isSports) {
+          const core = ['NBA', 'NFL', 'NHL', 'MLB', 'SOCCER', 'UFC', 'TENNIS'];
+          const allSportsOrder = ['NBA', 'NCAAB', 'WNBA', 'NCAAW', 'NFL', 'NCAAF', 'NHL', 'MLB', 'SOCCER', 'UFC', 'TENNIS', 'CRICKET', 'RUGBY', 'BASKETBALL'];
+          chips = ['ALL', 'LIVE'];
+          allSportsOrder.forEach(lg => {
+            if (core.includes(lg) || (counts[lg] || 0) >= 1) chips.push(lg);
+          });
+        } else if (isLol) {
+          chips = ['ALL', 'LIVE', 'LCK', 'LPL', 'LEC', 'LCS', 'INTL', 'TIER-2'];
+        } else {
+          const core = ['CS2', 'VALORANT', 'DOTA2', 'MLBB'];
+          const extra = ['R6', 'RL', 'COD', 'OW', 'HOK'];
+          chips = ['ALL', 'LIVE'].concat(core);
+          extra.forEach(lg => {
+            if ((counts[lg] || 0) >= 1) chips.push(lg);
+          });
+        }
+
         const active = isSports ? state.sportsFilter : (isLol ? state.lolFilter : state.esportsFilter);
         const activeCls = isSports ? 'bg-emerald-500 text-black font-black' : (isLol ? 'bg-amber-400 text-black font-black' : 'bg-cyan-400 text-black font-black');
 
         bar.innerHTML = chips.map(c => {
           const on = c === active;
-          return '<button type="button" data-filter="' + c + '" class="m3-ripple shrink-0 px-3 py-1.5 rounded-full text-xs ' +
-            (on ? activeCls : 'bg-white/[0.06] text-gray-300 font-bold hover:bg-white/10') + '">' + c + '</button>';
+          const cnt = counts[c] || 0;
+          const label = cnt > 0 ? (c + ' (' + cnt + ')') : c;
+          return '<button type="button" data-filter="' + c + '" class="m3-ripple shrink-0 px-3 py-1.5 rounded-full text-xs font-mono-num ' +
+            (on ? activeCls : 'bg-white/[0.06] text-gray-300 font-bold hover:bg-white/10') + '">' + label + '</button>';
         }).join('');
       }
 
@@ -2351,7 +2740,7 @@
               '</div>' +
               '<div class="space-y-1">' +
                 '<h3 class="text-sm font-black text-white">No Fake Matches Shown</h3>' +
-                '<p class="text-xs text-gray-400 max-w-sm mx-auto">No real ' + (isSports ? 'sports' : 'esports') + ' games matched right now (or this preview blocks external live APIs). Open your Netlify URL on Android Chrome for live feeds, add a free API key in <strong>Feeds</strong>, or tap <strong>+ Add Match</strong> to run the quant model on any live game.</p>' +
+                '<p class="text-xs text-gray-400 max-w-sm mx-auto">No real ' + (isSports ? 'sports' : (isLol ? 'LoL' : 'esports')) + ' games matched right now (or external live feeds are temporarily unreachable). Tap <strong>Retry Live Feeds</strong>, check optional keys in <strong>Feeds</strong>, or tap <strong>+ Add Match</strong> to run the quant model on any live game.</p>' +
               '</div>' +
               '<div class="flex items-center justify-center gap-2 pt-1">' +
                 '<button type="button" data-action="sync" class="m3-ripple px-4 py-2 rounded-full bg-white text-black text-xs font-extrabold">Retry Live Feeds</button>' +
@@ -2371,17 +2760,55 @@
           const lolSt = state.lolLiveState[m.id] || { blueSide: 'none', mins: 0, goldK: 0, dragDiff: 0, towerDiff: 0, baron: 'none', soul: 'none' };
           const pctA = Math.round(ev.finalPA * 1000) / 10;
           const pctB = Math.round((1 - ev.finalPA - ev.drawP) * 1000) / 10;
+          const drawPct = Math.round((ev.drawP || 0) * 1000) / 10;
           const pickPctStr = (ev.pickProb * 100).toFixed(1) + '%';
           const isExpanded = Boolean(state.expandedIds[m.id]);
+          const hasDraft = isLol || m.league === 'DOTA2' || m.league === 'MLBB' || m.league === 'VALORANT';
+          const canDeepIntel = Boolean(isSports && m.eventId && m.sportPath && window.EdgeOSSportsQuant);
+          const SQ = window.EdgeOSSportsQuant;
 
           let edgeBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-white/10 text-gray-300">MODEL ONLY</span>';
           if (ev.evPct !== null) {
-            if (ev.evPct >= 4.0) {
+            if (ev.trapWarning) {
+              edgeBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500 text-white">+' + ev.evPct.toFixed(1) + '% EV · TRAP RISK</span>';
+            } else if (ev.evPct >= 4.0) {
               edgeBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500 text-black">+' + ev.evPct.toFixed(1) + '% EDGE · STRONG</span>';
             } else if (ev.evPct >= 1.5) {
               edgeBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-400 text-black">+' + ev.evPct.toFixed(1) + '% EDGE · VALUE</span>';
             } else {
               edgeBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/10 text-gray-400">' + (ev.evPct >= 0 ? '+' : '') + ev.evPct.toFixed(1) + '% EV · PASS</span>';
+            }
+          }
+
+          // Optional sports line / steam / draw / injury chips
+          const infoPills = [];
+          if (isSports && m.spread !== null && m.spread !== undefined && !isNaN(m.spread)) {
+            infoPills.push('<span class="px-1.5 py-0.5 rounded bg-white/5 text-gray-300 font-mono-num">Spread ' + (m.spread > 0 ? '+' : '') + m.spread + '</span>');
+          }
+          if (isSports && m.overUnder !== null && m.overUnder !== undefined && !isNaN(m.overUnder)) {
+            infoPills.push('<span class="px-1.5 py-0.5 rounded bg-white/5 text-gray-300 font-mono-num">O/U ' + m.overUnder + '</span>');
+          }
+          if (isSports && drawPct >= 1.0) {
+            infoPills.push('<span class="px-1.5 py-0.5 rounded bg-white/5 text-amber-300 font-mono-num">Draw ' + drawPct.toFixed(1) + '%</span>');
+          }
+          if (typeof m.steamA === 'number' && Math.abs(m.steamA) >= 3.0) {
+            const steamTeam = m.steamA > 0 ? m.teamA.split(' ').slice(-1)[0] : m.teamB.split(' ').slice(-1)[0];
+            infoPills.push('<span class="px-1.5 py-0.5 rounded bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 font-bold font-mono-num">Steam ' + (m.steamA > 0 ? '+' : '') + m.steamA.toFixed(1) + '% ' + esc(steamTeam) + '</span>');
+          }
+          let injA = null, injB = null, restA = null, restB = null;
+          if (ev.intel && SQ) {
+            injA = SQ.lookupIntelTeam(ev.intel.injuries, m.teamA);
+            injB = SQ.lookupIntelTeam(ev.intel.injuries, m.teamB);
+            restA = SQ.lookupIntelTeam(ev.intel.rest, m.teamA);
+            restB = SQ.lookupIntelTeam(ev.intel.rest, m.teamB);
+            const outA = injA && injA.out ? injA.out.length : 0;
+            const outB = injB && injB.out ? injB.out.length : 0;
+            if (outA > 0 || outB > 0) {
+              infoPills.push('<span class="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-amber-300 font-bold font-mono-num">Inj Out: ' + outA + ' / ' + outB + '</span>');
+            }
+            if ((restA && restA.isB2B) || (restB && restB.isB2B)) {
+              const b2bLbl = (restA && restA.isB2B && restB && restB.isB2B) ? 'Both B2B' : ((restA && restA.isB2B ? m.teamA.split(' ').slice(-1)[0] : m.teamB.split(' ').slice(-1)[0]) + ' B2B');
+              infoPills.push('<span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 font-bold">' + esc(b2bLbl) + '</span>');
             }
           }
 
@@ -2399,6 +2826,9 @@
                     : '') +
                   '<span class="px-2 py-0.5 rounded-full bg-white/10 text-gray-200 font-bold text-[10px] font-mono-num">' + esc(formatLocalTime(m.startTime)) + '</span>' +
                   '<span class="font-extrabold ' + accentText + '">' + esc(m.league) + '</span>' +
+                  (m.subLeague && m.subLeague !== m.league
+                    ? '<span class="px-1.5 py-0.5 rounded bg-white/10 text-gray-200 font-bold text-[9px]">' + esc(m.subLeague) + '</span>'
+                    : '') +
                   '<span class="text-gray-500 truncate">' + esc(m.source) + '</span>' +
                 '</div>' +
                 '<span class="text-gray-400 font-mono-num shrink-0">' + esc(m.statusText) + '</span>' +
@@ -2409,7 +2839,7 @@
                 '<div class="flex items-center justify-between gap-2">' +
                   '<div class="min-w-0">' +
                     '<div class="text-sm font-black text-white truncate">' + esc(m.teamA) + (ev.pickIsA ? ' <span class="text-[10px] font-black ' + accentText + '">&#9733; PICK</span>' : '') + '</div>' +
-                    (m.recordA ? '<div class="text-[11px] text-gray-400 font-mono-num">Record: ' + esc(m.recordA) + '</div>' : '') +
+                    (m.recordA ? '<div class="text-[11px] text-gray-400 font-mono-num">Record: ' + esc(m.recordA) + (m.formA ? ' · ' + esc(m.formA) : '') + '</div>' : (m.rankA ? '<div class="text-[11px] text-gray-400 font-mono-num">Rank #' + m.rankA + '</div>' : '')) +
                   '</div>' +
                   '<div class="flex items-center gap-2 shrink-0">' +
                     '<span class="text-xs font-bold font-mono-num ' + (ev.pickIsA ? accentText : 'text-gray-400') + '">' + pctA.toFixed(1) + '%</span>' +
@@ -2420,7 +2850,7 @@
                 '<div class="flex items-center justify-between gap-2">' +
                   '<div class="min-w-0">' +
                     '<div class="text-sm font-black text-white truncate">' + esc(m.teamB) + (!ev.pickIsA ? ' <span class="text-[10px] font-black ' + accentText + '">&#9733; PICK</span>' : '') + '</div>' +
-                    (m.recordB ? '<div class="text-[11px] text-gray-400 font-mono-num">Record: ' + esc(m.recordB) + '</div>' : '') +
+                    (m.recordB ? '<div class="text-[11px] text-gray-400 font-mono-num">Record: ' + esc(m.recordB) + (m.formB ? ' · ' + esc(m.formB) : '') + '</div>' : (m.rankB ? '<div class="text-[11px] text-gray-400 font-mono-num">Rank #' + m.rankB + '</div>' : '')) +
                   '</div>' +
                   '<div class="flex items-center gap-2 shrink-0">' +
                     '<span class="text-xs font-bold font-mono-num ' + (!ev.pickIsA ? accentText : 'text-gray-400') + '">' + pctB.toFixed(1) + '%</span>' +
@@ -2428,11 +2858,21 @@
                   '</div>' +
                 '</div>' +
 
-                // Probability Bar
+                // Probability Bar (shows Draw slice for Soccer)
                 '<div class="h-2 rounded-full bg-white/10 overflow-hidden flex">' +
                   '<div class="h-full ' + barFill + '" style="width:' + Math.max(4, Math.min(96, pctA)) + '%"></div>' +
+                  (drawPct >= 1 ? '<div class="h-full bg-amber-400/70" style="width:' + Math.max(2, Math.min(40, drawPct)) + '%"></div>' : '') +
                 '</div>' +
+                (infoPills.length ? '<div class="flex flex-wrap gap-1.5 text-[10px] pt-0.5">' + infoPills.join('') + '</div>' : '') +
               '</div>' +
+
+              // Adverse-Selection Trap Risk Guard Banner
+              (ev.trapWarning ? (
+                '<div class="rounded-xl px-3 py-2 bg-rose-500/15 border border-rose-500/40 text-[11px] text-rose-200 font-bold flex items-start gap-2">' +
+                  '<span class="shrink-0 text-amber-300 font-black">&#9888;</span>' +
+                  '<span>' + esc(ev.trapWarning) + ' — verify late news before acting.</span>' +
+                '</div>'
+              ) : '') +
 
               // Crystal-Clear Winner Prediction Banner (Exact Team Name + Confidence Tier + Margin)
               '<div class="rounded-2xl p-3 border ' + accentBg + ' flex items-center justify-between gap-2">' +
@@ -2454,7 +2894,12 @@
                   '<button type="button" data-toggle-math="' + esc(m.id) + '" class="m3-ripple text-[11px] font-bold text-gray-300 hover:text-white px-2.5 py-1.5 rounded-xl bg-white/5">' +
                     (isExpanded ? 'Hide Math' : 'Quant Math') +
                   '</button>' +
-                  ((isLol || m.league === 'DOTA2' || m.league === 'MLBB') ? (
+                  (canDeepIntel ? (
+                    '<button type="button" data-load-intel="' + esc(m.id) + '" class="m3-ripple text-[11px] font-extrabold ' + (ev.intel ? 'text-emerald-300 bg-emerald-500/15 border border-emerald-400/35' : 'text-amber-300 bg-amber-400/12 border border-amber-400/30') + ' px-2.5 py-1.5 rounded-xl">' +
+                      (ev.intel ? 'Intel &#10003;' : 'Deep Intel') +
+                    '</button>'
+                  ) : '') +
+                  (hasDraft ? (
                     '<button type="button" data-toggle-draft="' + esc(m.id) + '" class="m3-ripple text-[11px] font-extrabold text-cyan-300 px-2.5 py-1.5 rounded-xl bg-cyan-500/15 border border-cyan-400/35">' +
                       (state.draftOpen[m.id] ? 'Close Draft' : (ev.draftInfo && (ev.draftInfo.countA || ev.draftInfo.countB) ? ('5v5 Draft (' + (ev.draftInfo.edgePct >= 0 ? '+' : '') + ev.draftInfo.edgePct.toFixed(1) + '%)') : '5v5 Draft')) +
                     '</button>'
@@ -2470,13 +2915,14 @@
                 '</div>' +
               '</div>' +
 
-              // Interactive 5v5 Draft Pick/Ban Scorer Panel (Dota 2 Live Auto-Draft, LoL, MLBB)
-              ((isLol || m.league === 'DOTA2' || m.league === 'MLBB') && state.draftOpen[m.id] && window.EdgeOSEsportsQuant ? (function() {
+              // Interactive 5v5 Draft Pick/Ban Scorer Panel (Dota 2 Live Auto-Draft, LoL, MLBB, VALORANT)
+              (hasDraft && state.draftOpen[m.id] && window.EdgeOSEsportsQuant ? (function() {
                 const dGame = isLol ? 'LOL' : m.league;
                 const dObj = window.EdgeOSEsportsQuant.getMatchDraft(m.id);
                 const pool = window.EdgeOSEsportsQuant.getDraftPool(dGame);
                 const dEval = window.EdgeOSEsportsQuant.evaluateDraft(dGame, dObj.teamA, dObj.teamB);
-                const optsHtml = '<option value="">+ Add ' + (dGame === 'LOL' ? 'Champion' : 'Hero') + '</option>' +
+                const unitLbl = dGame === 'VALORANT' ? 'Agent' : (dGame === 'LOL' ? 'Champion' : 'Hero');
+                const optsHtml = '<option value="">+ Add ' + unitLbl + '</option>' +
                   pool.map(function(h) {
                     return '<option value="' + esc(h.id) + '">' + esc(h.name) + ' (' + (h.wr * 100).toFixed(1) + '% · ' + esc(h.role) + ')</option>';
                   }).join('');
@@ -2494,7 +2940,7 @@
                       '<div class="font-black text-cyan-300">' + esc(dGame) + ' 5v5 Draft Analyzer ' + (dObj.auto ? '<span class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 ml-1">AUTO LIVE</span>' : '') + '</div>' +
                       '<button type="button" data-draft-clear="' + esc(m.id) + '" class="text-[10px] font-bold text-rose-300">Clear</button>' +
                     '</div>' +
-                    (dEval.summary ? '<div class="text-[11px] font-mono-num font-bold text-emerald-300">' + esc(dEval.summary) + '</div>' : '<div class="text-[10px] text-gray-400">Pick heroes below to score live patch WR + CC/role synergy + late scaling.</div>') +
+                    (dEval.summary ? '<div class="text-[11px] font-mono-num font-bold text-emerald-300">' + esc(dEval.summary) + '</div>' : '<div class="text-[10px] text-gray-400">Pick ' + unitLbl.toLowerCase() + 's below to score live patch WR + CC/role synergy + late scaling.</div>') +
                     '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">' +
                       '<div class="space-y-1.5">' +
                         '<div class="text-[10px] font-extrabold text-gray-300 truncate">' + esc(m.teamA) + ' (' + dObj.teamA.length + '/5)</div>' +
@@ -2531,10 +2977,43 @@
               // Expandable Quant Math Breakdown
               (isExpanded ? (
                 '<div class="rounded-2xl bg-black/70 border border-white/10 p-3 text-[11px] space-y-1.5 text-gray-300">' +
-                  '<div class="flex justify-between"><span class="text-gray-400">Engine Model:</span><span class="font-mono-num text-white text-right">' + esc(ev.formulaLabel) + '</span></div>' +
-                  '<div class="flex justify-between"><span class="text-gray-400">Pure Quant Prob (' + esc(m.teamA) + '):</span><span class="font-mono-num text-white">' + (ev.quantPA * 100).toFixed(1) + '%</span></div>' +
-                  '<div class="flex justify-between"><span class="text-gray-400">De-Vigged Market' + (m.oddsBook ? ' (' + esc(m.oddsBook) + ')' : '') + ':</span><span class="font-mono-num text-white">' + (ev.deVig ? (ev.deVig.a * 100).toFixed(1) + '% / ' + (ev.deVig.b * 100).toFixed(1) + '% (' + ev.deVig.vig.toFixed(1) + '% vig removed)' : 'No live odds attached') + '</span></div>' +
-                  '<div class="flex justify-between"><span class="text-gray-400">Quarter-Kelly Stake:</span><span class="font-mono-num text-emerald-300 font-bold">' + (ev.kellyPct > 0 ? ev.kellyPct.toFixed(2) + '% ($' + ev.stake + ')' : '0% (No positive edge)') + '</span></div>' +
+                  '<div class="flex justify-between gap-2"><span class="text-gray-400">Engine Model:</span><span class="font-mono-num text-white text-right">' + esc(ev.formulaLabel) + '</span></div>' +
+                  '<div class="flex justify-between gap-2"><span class="text-gray-400">Pure Quant Prob (' + esc(m.teamA) + '):</span><span class="font-mono-num text-white">' + (ev.quantPA * 100).toFixed(1) + '%</span></div>' +
+                  '<div class="flex justify-between gap-2"><span class="text-gray-400">De-Vigged Market' + (m.oddsBook ? ' (' + esc(m.oddsBook) + ')' : '') + ':</span><span class="font-mono-num text-white text-right">' +
+                    (ev.deVig
+                      ? ((ev.deVig.a * 100).toFixed(1) + '%' + (ev.deVig.d ? (' / D ' + (ev.deVig.d * 100).toFixed(1) + '%') : '') + ' / ' + (ev.deVig.b * 100).toFixed(1) + '% (' + ev.deVig.vig.toFixed(1) + '% vig cut)')
+                      : 'No live odds attached') +
+                  '</span></div>' +
+                  ((typeof m.steamA === 'number' && Math.abs(m.steamA) >= 0.5) ? (
+                    '<div class="flex justify-between gap-2"><span class="text-gray-400">Open→Current Steam:</span><span class="font-mono-num ' + (Math.abs(m.steamA) >= 3 ? 'text-cyan-300 font-bold' : 'text-gray-200') + '">' + (m.steamA > 0 ? '+' : '') + m.steamA.toFixed(1) + '% toward ' + esc(m.teamA) + '</span></div>'
+                  ) : '') +
+                  (ev.intel ? (function() {
+                    const rows = [];
+                    if (ev.intel.predictor) {
+                      rows.push('<div class="flex justify-between gap-2"><span class="text-gray-400">ESPN BPI/FPI Predictor:</span><span class="font-mono-num text-amber-300">' + (ev.intel.predictor.homeProb * 100).toFixed(1) + '% / ' + (ev.intel.predictor.awayProb * 100).toFixed(1) + '%</span></div>');
+                    }
+                    if (ev.intel.liveWinProbA !== null && ev.intel.liveWinProbA !== undefined) {
+                      rows.push('<div class="flex justify-between gap-2"><span class="text-gray-400">ESPN Live Win Prob:</span><span class="font-mono-num text-emerald-300">' + (ev.intel.liveWinProbA * 100).toFixed(1) + '% (' + esc(m.teamA) + ')</span></div>');
+                    }
+                    const fmtInj = function(lbl, obj) {
+                      if (!obj) return '';
+                      const o = obj.out ? obj.out.length : 0, d = obj.doubtful ? obj.doubtful.length : 0, q = obj.dtd ? obj.dtd.length : 0;
+                      if (!o && !d && !q) return '';
+                      return esc(lbl) + ': ' + o + ' Out' + (d ? ', ' + d + ' Dbt' : '') + (q ? ', ' + q + ' DTD' : '') + (o && obj.out.length ? ' (' + esc(obj.out.slice(0, 2).join(', ')) + ')' : '');
+                    };
+                    const iText = [fmtInj(m.teamA.split(' ').slice(-1)[0], injA), fmtInj(m.teamB.split(' ').slice(-1)[0], injB)].filter(Boolean).join(' · ');
+                    if (iText) {
+                      rows.push('<div class="flex justify-between gap-2"><span class="text-gray-400">Injuries:</span><span class="font-mono-num text-amber-200 text-right">' + iText + '</span></div>');
+                    }
+                    const rText = [];
+                    if (restA && restA.hoursSinceLast !== null) rText.push(esc(m.teamA.split(' ').slice(-1)[0]) + ' ' + restA.hoursSinceLast + 'h' + (restA.isB2B ? ' B2B' : ''));
+                    if (restB && restB.hoursSinceLast !== null) rText.push(esc(m.teamB.split(' ').slice(-1)[0]) + ' ' + restB.hoursSinceLast + 'h' + (restB.isB2B ? ' B2B' : ''));
+                    if (rText.length) {
+                      rows.push('<div class="flex justify-between gap-2"><span class="text-gray-400">Rest Window:</span><span class="font-mono-num text-gray-200 text-right">' + rText.join(' · ') + '</span></div>');
+                    }
+                    return rows.join('');
+                  })() : '') +
+                  '<div class="flex justify-between gap-2"><span class="text-gray-400">Quarter-Kelly Stake:</span><span class="font-mono-num text-emerald-300 font-bold">' + (ev.kellyPct > 0 ? ev.kellyPct.toFixed(2) + '% ($' + ev.stake + ')' : '0% (No positive edge)') + '</span></div>' +
                 '</div>'
               ) : '') +
             '</article>'
@@ -2918,6 +3397,24 @@
           const id = mathBtn.getAttribute('data-toggle-math');
           state.expandedIds[id] = !state.expandedIds[id];
           renderMatches();
+          return;
+        }
+
+        const intelBtn = e.target.closest('[data-load-intel]');
+        if (intelBtn && window.EdgeOSSportsQuant) {
+          const id = intelBtn.getAttribute('data-load-intel');
+          const m = getActiveList('sports').find(x => x.id === id);
+          if (!m || !m.eventId || !m.sportPath) return;
+          intelBtn.textContent = 'Loading...';
+          window.EdgeOSSportsQuant.fetchEventIntel(m.sportPath, m.eventId, m.startTime).then(function(res) {
+            if (res) {
+              state.expandedIds[id] = true;
+              showToast('Deep Intel loaded: injuries, B2B rest & BPI/FPI');
+            } else {
+              showToast('No extra ESPN intel available for this game');
+            }
+            renderMatches();
+          });
           return;
         }
 

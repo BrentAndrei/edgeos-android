@@ -58,7 +58,51 @@ public class MainActivity extends AppCompatActivity {
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
 
         webView.addJavascriptInterface(new EdgeOSBridge(), "EdgeOSAndroid");
-        webView.setWebViewClient(new WebViewClient());
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, android.webkit.WebResourceRequest request) {
+                if (request != null && request.getUrl() != null && "GET".equalsIgnoreCase(request.getMethod())) {
+                    String urlStr = request.getUrl().toString();
+                    if (urlStr.startsWith("https://api.bo3.gg/api/v1/")) {
+                        java.net.HttpURLConnection conn = null;
+                        try {
+                            conn = (java.net.HttpURLConnection) new java.net.URL(urlStr).openConnection();
+                            conn.setConnectTimeout(7000);
+                            conn.setReadTimeout(7000);
+                            conn.setRequestProperty("User-Agent", "EdgeOS-Android/4.0");
+                            conn.setRequestProperty("Accept", "application/json");
+                            int code = conn.getResponseCode();
+                            java.io.InputStream is = (code >= 200 && code < 400) ? conn.getInputStream() : conn.getErrorStream();
+                            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                            if (is != null) {
+                                byte[] buf = new byte[4096];
+                                int n;
+                                while ((n = is.read(buf)) != -1) {
+                                    bos.write(buf, 0, n);
+                                }
+                                is.close();
+                            }
+                            java.util.Map<String, String> headers = new java.util.HashMap<>();
+                            headers.put("Access-Control-Allow-Origin", "*");
+                            headers.put("Cache-Control", "no-store");
+                            return new android.webkit.WebResourceResponse(
+                                "application/json",
+                                "UTF-8",
+                                code,
+                                code == 200 ? "OK" : "Error",
+                                headers,
+                                new java.io.ByteArrayInputStream(bos.toByteArray())
+                            );
+                        } catch (Exception ignored) {
+                            return null;
+                        } finally {
+                            if (conn != null) conn.disconnect();
+                        }
+                    }
+                }
+                return super.shouldInterceptRequest(view, request);
+            }
+        });
         webView.setWebChromeClient(new WebChromeClient());
         setContentView(webView);
 

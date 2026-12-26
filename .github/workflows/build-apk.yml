@@ -22,20 +22,20 @@ jobs:
       - name: Build EdgeOS Debug APK
         run: gradle assembleDebug --no-daemon
       - name: Copy Named APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk EdgeOS-v3.0-Esports-debug.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk EdgeOS-v4.0-Sports-Esports-debug.apk
       - name: Upload EdgeOS APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: EdgeOS-v3.0-Esports-APK
-          path: EdgeOS-v3.0-Esports-debug.apk
-      - name: Attach APK to v3.0 GitHub Release
+          name: EdgeOS-v4.0-Sports-Esports-APK
+          path: EdgeOS-v4.0-Sports-Esports-debug.apk
+      - name: Attach APK to v4.0 GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v3.0 >/dev/null 2>&1; then
-            gh release upload v3.0 EdgeOS-v3.0-Esports-debug.apk --clobber
+          if gh release view v4.0 >/dev/null 2>&1; then
+            gh release upload v4.0 EdgeOS-v4.0-Sports-Esports-debug.apk --clobber
           else
-            gh release create v3.0 EdgeOS-v3.0-Esports-debug.apk \
-              --title "EdgeOS v3.0 — Esports Quant Edition" \
-              --notes "EdgeOS v3.0 Esports Quant Android APK"
+            gh release create v4.0 EdgeOS-v4.0-Sports-Esports-debug.apk \
+              --title "EdgeOS v4.0 — Full Sports & Esports Quant" \
+              --notes "EdgeOS v4.0 Full Sports & Esports Quant Android APK — live ESPN standings/odds/steam/injuries/BPI, 3-way soccer de-vig, UFC/Tennis/Cricket/Rugby, BO3.gg CS2/VALORANT/LoL/Dota2, OpenDota top-300 Elo, 5v5 draft scoring, and Trap Risk Guard."
           fi
