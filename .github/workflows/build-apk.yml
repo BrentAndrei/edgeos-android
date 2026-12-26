@@ -22,20 +22,20 @@ jobs:
       - name: Build EdgeOS Debug APK
         run: gradle assembleDebug --no-daemon
       - name: Copy Named APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk EdgeOS-v4.1-MaxAccuracy-debug.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk EdgeOS-v4.2-Shield-debug.apk
       - name: Upload EdgeOS APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: EdgeOS-v4.1-MaxAccuracy-APK
-          path: EdgeOS-v4.1-MaxAccuracy-debug.apk
-      - name: Attach APK to v4.1 GitHub Release
+          name: EdgeOS-v4.2-Shield-APK
+          path: EdgeOS-v4.2-Shield-debug.apk
+      - name: Attach APK to v4.2 GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v4.1 >/dev/null 2>&1; then
-            gh release upload v4.1 EdgeOS-v4.1-MaxAccuracy-debug.apk --clobber
+          if gh release view v4.2 >/dev/null 2>&1; then
+            gh release upload v4.2 EdgeOS-v4.2-Shield-debug.apk --clobber
           else
-            gh release create v4.1 EdgeOS-v4.1-MaxAccuracy-debug.apk \
-              --title "EdgeOS v4.1 — Max Accuracy & Best Bets" \
-              --notes "EdgeOS v4.1 Max Accuracy Edition — BEST BETS Consensus Lock / Clean Value filter, fixed 2026 BO3.gg feed, game-scoped Glicko-2 + Academy guard, zero stale NBA/NFL priors, European soccer club priors, College FPI/BPI SOS blend, daily ?dates= rollover, and >=18% Outlier Guard."
+            gh release create v4.2 EdgeOS-v4.2-Shield-debug.apk \
+              --title "EdgeOS v4.2 — Loss-Prevention & Bankroll Shield" \
+              --notes "EdgeOS v4.2 Loss-Prevention & Bankroll Shield Edition — Live DraftKings vs. Polymarket Cross-Book Arbitrage (Surebet) scanner, interactive Live Profit-Lock Hedge & Cross-Book Arb calculator modal, one-tap Hedge button on open tracked tickets, configurable Daily Stop-Loss % & Loss-Streak Tilt Lock, uncertainty-adjusted 1/8-Kelly (<=2% cap) safe staking, and -EV heavy-favorite juice warnings."
           fi

@@ -575,7 +575,171 @@
     };
   }
 
+  // ==========================================================================
+  // 5. LOSS-PREVENTION ENGINE: ARBITRAGE, LIVE HEDGE, SAFE STAKE & SHIELD
+  // ==========================================================================
+  function parseOddsToDecimal(val) {
+    if (val === null || val === undefined || val === '') return null;
+    const s = String(val).trim().toUpperCase();
+    if (s === 'EVEN' || s === 'EV') return 2.0;
+    const isAmer = s.startsWith('+') || s.startsWith('-');
+    const n = Number(s.replace(/^\+/, ''));
+    if (!isFinite(n) || n === 0) return null;
+    if (isAmer || Math.abs(n) >= 100) {
+      return n < 0 ? (1 + 100 / Math.abs(n)) : (1 + n / 100);
+    }
+    return n > 1.01 ? n : null;
+  }
+
+  function calcArbitrage(decA, decB, totalStake) {
+    const a = Number(decA), b = Number(decB), tot = Math.max(1, Number(totalStake) || 100);
+    if (!isFinite(a) || !isFinite(b) || a <= 1.01 || b <= 1.01) return null;
+    const invSum = (1 / a) + (1 / b);
+    const isArb = invSum < 0.9999;
+    const roiPct = ((1 / invSum) - 1) * 100;
+    const stakeA = tot * ((1 / a) / invSum);
+    const stakeB = tot - stakeA;
+    const payout = stakeA * a;
+    const profit = payout - tot;
+    return {
+      isArb: isArb,
+      invSumPct: Math.round(invSum * 10000) / 100,
+      roiPct: Math.round(roiPct * 100) / 100,
+      stakeA: Math.round(stakeA * 100) / 100,
+      stakeB: Math.round(stakeB * 100) / 100,
+      payout: Math.round(payout * 100) / 100,
+      guaranteedProfit: Math.round(profit * 100) / 100
+    };
+  }
+
+  function calcLiveHedge(origStake, origDecOdds, liveOppDecOdds) {
+    const s = Number(origStake), d1 = Number(origDecOdds), d2 = Number(liveOppDecOdds);
+    if (!isFinite(s) || !isFinite(d1) || !isFinite(d2) || s <= 0 || d1 <= 1.01 || d2 <= 1.01) return null;
+    // Equal-profit hedge (identical net return regardless of winner)
+    const equalHedgeStake = (s * d1) / d2;
+    const equalProfit = (s * d1) - (s + equalHedgeStake);
+    // Free-roll breakeven hedge ($0 loss if opponent wins, keep upside if original pick wins)
+    const freeRollStake = s / (d2 - 1);
+    const freeRollOrigWinProfit = (s * (d1 - 1)) - freeRollStake;
+    return {
+      equalHedgeStake: Math.round(equalHedgeStake * 100) / 100,
+      equalProfit: Math.round(equalProfit * 100) / 100,
+      equalRoiPct: Math.round((equalProfit / (s + equalHedgeStake)) * 10000) / 100,
+      freeRollStake: Math.round(freeRollStake * 100) / 100,
+      freeRollOrigWinProfit: Math.round(freeRollOrigWinProfit * 100) / 100,
+      locksGreen: equalProfit > 0.01
+    };
+  }
+
+  function calcSafeStake(pickProb, marketPickProb, ciHalf, bankroll, maxBetPct, kellyMult) {
+    const br = Math.max(10, Number(bankroll) || 1000);
+    const maxPct = Math.max(0.25, Math.min(5.0, Number(maxBetPct) || 2.0));
+    const kMult = Math.max(0.05, Math.min(0.25, Number(kellyMult) || 0.125));
+    if (!marketPickProb || marketPickProb <= 0.01 || marketPickProb >= 0.99) {
+      return { safePct: 0, safeStake: 0, safeEvPct: null, breakevenPct: null, winsPerLoss: null, juiceWarning: null };
+    }
+    const decOdds = 1 / marketPickProb;
+    const b = decOdds - 1;
+    const breakevenPct = Math.round(marketPickProb * 1000) / 10;
+    const winsPerLoss = b > 0 ? Math.round((1 / b) * 10) / 10 : null;
+    // Uncertainty haircut: shave 35% of CI half-width before risking bankroll
+    const haircut = Math.min(0.04, Math.max(0.005, (Number(ciHalf) || 4.0) * 0.0035));
+    const safeProb = Math.max(0.01, pickProb - haircut);
+    const safeEvPct = ((safeProb * decOdds) - 1) * 100;
+    const rawEvPct = ((pickProb * decOdds) - 1) * 100;
+
+    let juiceWarning = null;
+    if (rawEvPct < 0 && marketPickProb >= 0.70) {
+      juiceWarning = 'Heavy -EV juice: requires ' + breakevenPct.toFixed(1) + '% to break even (1 upset wipes out ' + (winsPerLoss ? winsPerLoss.toFixed(1) : '3+') + ' wins) — pass straight or live-hedge.';
+    }
+
+    if (safeEvPct <= 0 || b <= 0) {
+      return {
+        safePct: 0,
+        safeStake: 0,
+        safeEvPct: Math.round(safeEvPct * 10) / 10,
+        breakevenPct: breakevenPct,
+        winsPerLoss: winsPerLoss,
+        juiceWarning: juiceWarning
+      };
+    }
+
+    const fullKelly = Math.max(0, (safeProb * b - (1 - safeProb)) / b);
+    const safePct = Math.min(maxPct, fullKelly * kMult * 100);
+    const safeStake = Math.round(br * (safePct / 100));
+    return {
+      safePct: Math.round(safePct * 100) / 100,
+      safeStake: safeStake,
+      safeEvPct: Math.round(safeEvPct * 10) / 10,
+      breakevenPct: breakevenPct,
+      winsPerLoss: winsPerLoss,
+      juiceWarning: juiceWarning
+    };
+  }
+
+  function evaluateBankrollShield(picks, bankroll, dailyStopPct, maxLossStreak) {
+    const br = Math.max(10, Number(bankroll) || 1000);
+    const stopPct = Math.max(1, Math.min(25, Number(dailyStopPct) || 5));
+    const maxStreak = Math.max(2, Math.min(10, Number(maxLossStreak) || 3));
+    const list = Array.isArray(picks) ? picks : [];
+    const todayStr = new Date().toDateString();
+
+    let todayNet = 0;
+    let openExposure = 0;
+    let consecutiveLosses = 0;
+    let streakCounting = true;
+
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      const stake = Number(p.paperStake) || Math.max(10, Math.round(br * 0.01));
+      if (p.result === 'OPEN') {
+        openExposure += stake;
+        continue;
+      }
+      if (p.result === 'WIN' || p.result === 'LOSS') {
+        if (streakCounting) {
+          if (p.result === 'LOSS') consecutiveLosses++;
+          else streakCounting = false;
+        }
+        const dt = p.gradedAt || p.createdAt;
+        if (dt && new Date(dt).toDateString() === todayStr) {
+          const odds = p.marketProb ? (1 / p.marketProb) : 1.91;
+          todayNet += p.result === 'WIN' ? stake * (odds - 1) : -stake;
+        }
+      }
+    }
+
+    const todayDrawdownPct = todayNet < 0 ? (Math.abs(todayNet) / br) * 100 : 0;
+    const openExposurePct = (openExposure / br) * 100;
+    const reasons = [];
+    if (todayDrawdownPct >= stopPct) {
+      reasons.push('Daily stop-loss hit (-' + todayDrawdownPct.toFixed(1) + '% / -$' + Math.round(Math.abs(todayNet)) + ' ≥ ' + stopPct + '% cap)');
+    }
+    if (consecutiveLosses >= maxStreak) {
+      reasons.push(consecutiveLosses + ' consecutive losses (tilt cooldown)');
+    }
+    return {
+      locked: reasons.length > 0,
+      reasons: reasons,
+      todayNet: Math.round(todayNet * 100) / 100,
+      todayDrawdownPct: Math.round(todayDrawdownPct * 10) / 10,
+      consecutiveLosses: consecutiveLosses,
+      openExposure: Math.round(openExposure),
+      openExposurePct: Math.round(openExposurePct * 10) / 10,
+      dailyStopPct: stopPct,
+      maxLossStreak: maxStreak
+    };
+  }
+
   function classifyBetTier(ev, m, intel) {
+    if (m && m.arbInfo && m.arbInfo.isArb && m.arbInfo.roiPct > 0.05) {
+      return {
+        tier: 'ARB_SUREBET',
+        score: 300 + m.arbInfo.roiPct * 10,
+        reason: 'Guaranteed Cross-Book Arb +' + m.arbInfo.roiPct.toFixed(2) + '% (' + m.arbInfo.bookA + ' + ' + m.arbInfo.bookB + ')'
+      };
+    }
+
     if (ev.trapWarning || ev.outlierWarning) {
       return {
         tier: 'TRAP',
@@ -590,19 +754,20 @@
     const steamAg = ev.steamAgainst || 0;
     const mktPickP = ev.marketPickProb || 0;
 
-    if (mktSame && predSame && ev.pickProb >= 0.65 && mktPickP >= 0.65 && steamAg < 4.0 && injOut <= 2) {
-      return {
-        tier: 'CONSENSUS_LOCK',
-        score: 100 + ev.pickProb * 50 + mktPickP * 50 - injOut * 4,
-        reason: 'Consensus Lock · Model + Market' + (intel && intel.predictor ? ' + BPI/FPI' : '') + ' agree'
-      };
-    }
-
     if (ev.deVig && ev.evPct !== null && ev.evPct >= 2.0 && Math.abs((ev.quantPA ?? ev.finalPA) - ev.deVig.a) < 0.18 && steamAg <= 2.0 && injOut === 0) {
       return {
         tier: 'CLEAN_VALUE',
-        score: 50 + Math.min(20, ev.evPct * 2) + ev.pickProb * 20,
-        reason: 'Sharp Value · +' + ev.evPct.toFixed(1) + '% clean EV, 0 Out'
+        score: 120 + Math.min(25, ev.evPct * 2) + ev.pickProb * 25,
+        reason: 'Positive-EV Value · +' + ev.evPct.toFixed(1) + '% clean edge, 0 Out'
+      };
+    }
+
+    if (mktSame && predSame && ev.pickProb >= 0.65 && mktPickP >= 0.65 && steamAg < 4.0 && injOut <= 2) {
+      const juiceNote = (ev.evPct !== null && ev.evPct < 0 && mktPickP >= 0.70) ? ' · -EV Juice (hedge/small only)' : '';
+      return {
+        tier: 'CONSENSUS_LOCK',
+        score: 80 + ev.pickProb * 40 + mktPickP * 40 - injOut * 4 - (ev.evPct < 0 ? 15 : 0),
+        reason: 'Consensus Favorite · Model + Market' + (intel && intel.predictor ? ' + BPI/FPI' : '') + ' agree' + juiceNote
       };
     }
 
@@ -618,6 +783,11 @@
     lookupTeamStanding: lookupTeamStanding,
     lookupSoccerClubPrior: lookupSoccerClubPrior,
     americanToProb: americanToProb,
+    parseOddsToDecimal: parseOddsToDecimal,
+    calcArbitrage: calcArbitrage,
+    calcLiveHedge: calcLiveHedge,
+    calcSafeStake: calcSafeStake,
+    evaluateBankrollShield: evaluateBankrollShield,
     powerDeVig2: powerDeVig2,
     powerDeVig3Way: powerDeVig3Way,
     parseEspnOdds: parseEspnOdds,

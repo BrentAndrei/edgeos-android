@@ -169,12 +169,23 @@
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
         <button id="modelModeBtn" type="button" class="m3-ripple px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] font-bold text-emerald-300">
-          Model: Pure Quant
+          Model: Sharp Consensus
         </button>
         <button id="openAddMatchBtn" type="button" class="m3-ripple px-2.5 py-1.5 rounded-xl bg-white text-black text-[11px] font-extrabold">
           + Add Match
         </button>
       </div>
+    </section>
+
+    <!-- Bankroll Shield & Arb/Hedge Loss-Prevention Strip -->
+    <section id="shieldBanner" class="card-surface rounded-2xl px-3 py-2.5 border border-emerald-500/25 flex items-center justify-between gap-2">
+      <div class="min-w-0">
+        <div id="shieldTitle" class="text-[11px] font-black text-emerald-300 truncate">&#128737; Bankroll Shield Active · &frac18;-Kelly · Max 2%</div>
+        <div id="shieldSub" class="text-[10px] text-gray-400 truncate">Daily stop-loss 5% · 3-loss tilt lock · -EV juice blocked</div>
+      </div>
+      <button id="openHedgeCalcBtn" type="button" class="m3-ripple shrink-0 px-2.5 py-1.5 rounded-xl bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 text-[11px] font-black">
+        Arb / Hedge
+      </button>
     </section>
 
     <!-- League / Game Filter Chips (Sports & Esports Views) -->
@@ -299,9 +310,9 @@
         </div>
       </div>
 
-      <!-- Bankroll & Auto-Refresh Settings -->
+      <!-- Bankroll Shield & Auto-Refresh Settings -->
       <div class="card-surface rounded-2xl p-4 space-y-3">
-        <h2 class="text-sm font-black text-white">Kelly Bankroll &amp; Live Refresh</h2>
+        <h2 class="text-sm font-black text-white">Bankroll Shield &amp; Live Refresh</h2>
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label for="bankrollInput" class="block text-[11px] font-bold text-gray-400 mb-1">Bankroll (Units / $)</label>
@@ -317,14 +328,28 @@
             </select>
           </div>
         </div>
+        <div class="grid grid-cols-3 gap-2 pt-1 border-t border-white/10">
+          <div>
+            <label for="dailyStopInput" class="block text-[10px] font-bold text-rose-300 mb-1">Daily Stop-Loss %</label>
+            <input id="dailyStopInput" type="number" min="1" max="25" step="1" value="5" class="w-full bg-black border border-white/15 rounded-xl px-2.5 py-1.5 text-xs text-white font-mono-num" />
+          </div>
+          <div>
+            <label for="maxBetInput" class="block text-[10px] font-bold text-emerald-300 mb-1">Max Stake Cap %</label>
+            <input id="maxBetInput" type="number" min="0.5" max="5" step="0.5" value="2" class="w-full bg-black border border-white/15 rounded-xl px-2.5 py-1.5 text-xs text-white font-mono-num" />
+          </div>
+          <div>
+            <label for="maxStreakInput" class="block text-[10px] font-bold text-amber-300 mb-1">Loss-Streak Lock</label>
+            <input id="maxStreakInput" type="number" min="2" max="10" step="1" value="3" class="w-full bg-black border border-white/15 rounded-xl px-2.5 py-1.5 text-xs text-white font-mono-num" />
+          </div>
+        </div>
+        <p class="text-[10px] text-gray-400">Loss-prevention shield auto-locks new tracked picks if today&apos;s drawdown hits your stop-loss or you hit consecutive losses, and caps stakes with uncertainty-adjusted &frac18;-Kelly.</p>
       </div>
 
       <!-- Quant Engine Transparency -->
       <div class="card-surface rounded-2xl p-4 space-y-2 text-xs text-gray-300">
-        <h2 class="text-sm font-black text-white">EdgeOS v4.0 Quant Engine Architecture</h2>
-        <p><strong class="text-emerald-300">TailEdge Sports:</strong> Live ESPN Standings net ratings + Pythagorean priors across NBA, NCAAB, WNBA, NCAAW, NFL, NCAAF, NHL, MLB, 8 Soccer leagues, UFC, ATP/WTA Tennis, Cricket &amp; Rugby. Pulls DraftKings live moneylines/steam, 3-way soccer de-vig, injuries, B2B rest &amp; ESPN BPI/FPI predictor with Adverse-Selection Trap Guard.</p>
-        <p><strong class="text-cyan-300">ClutchEdge Esports:</strong> Auto-updating Glicko-2 (OpenDota top-300 teams + pro matches + Riot LoL + BO3.gg finished results &amp; world ranks), live CS2/VALORANT/Dota 2/LoL/R6/MLBB feeds, 5v5 Draft Analyzer (Dota 2, LoL, MLBB, VALORANT), and 2,500-trial Map-Pool Monte Carlo.</p>
-        <p class="text-gray-400">Zero simulated games. Paper-Trading + CLV + Model-vs-Market Brier gate built in. Quarter-Kelly capped at 5%.</p>
+        <h2 class="text-sm font-black text-white">EdgeOS v4.2 Loss-Prevention &amp; Quant Architecture</h2>
+        <p><strong class="text-emerald-300">Loss-Prevention Shield:</strong> Cross-book Arbitrage (DraftKings vs. Polymarket surebets), interactive Live Hedge / Free-Roll Profit Lock calculator, uncertainty-adjusted &frac18;-Kelly staking (&le;2% cap), -EV heavy-favorite juice warnings, daily stop-loss + loss-streak tilt lock, and 50-pick Paper/CLV readiness gate.</p>
+        <p><strong class="text-cyan-300">Max-Accuracy Models:</strong> Live ESPN Standings (0% stale priors), European soccer club tiers, College FPI/BPI SOS blend, 3-way soccer de-vig, injuries/B2B rest, Outlier Guard (&ge;18%), verified 2026 BO3.gg + game-scoped Glicko-2 + Academy guard, and 5v5 Draft Analyzer.</p>
       </div>
     </section>
 
@@ -452,6 +477,64 @@
     </div>
   </div>
 
+  <!-- ==================== ARBITRAGE & LIVE HEDGE CALCULATOR MODAL ==================== -->
+  <div id="hedgeModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-black/85 backdrop-blur-sm p-3">
+    <div class="w-full max-w-md card-elevated rounded-3xl p-4 space-y-3 border border-cyan-400/25 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h3 class="text-base font-black text-white">Loss-Prevention Calculator</h3>
+          <p class="text-[11px] text-gray-400">Accepts Decimal (2.10) or American (+110 / -150) odds.</p>
+        </div>
+        <button id="closeHedgeModalBtn" type="button" class="w-8 h-8 rounded-full bg-white/10 text-gray-300 flex items-center justify-center font-bold shrink-0">&times;</button>
+      </div>
+
+      <div class="grid grid-cols-2 gap-1.5 bg-black/70 p-1 rounded-2xl border border-white/10 text-xs">
+        <button id="hedgeModeLiveBtn" type="button" class="m3-ripple py-2 rounded-xl font-black bg-emerald-500 text-black">Live Profit Hedge</button>
+        <button id="hedgeModeArbBtn" type="button" class="m3-ripple py-2 rounded-xl font-bold text-gray-300">Cross-Book Arb</button>
+      </div>
+
+      <!-- Mode 1: Live Hedge / Lock Profit -->
+      <div id="hedgeLivePane" class="space-y-2.5 text-xs">
+        <p class="text-[11px] text-gray-400">When your pregame pick takes a live lead, hedge the opponent at higher live odds to lock guaranteed green profit or a $0-risk free roll.</p>
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label for="hOrigStake" class="block text-[10px] text-gray-400 font-bold mb-1">Original Stake</label>
+            <input id="hOrigStake" type="number" min="1" step="5" value="50" class="w-full bg-black border border-white/15 rounded-xl px-2.5 py-2 text-white font-mono-num" />
+          </div>
+          <div>
+            <label for="hOrigOdds" class="block text-[10px] text-gray-400 font-bold mb-1">Entry Odds</label>
+            <input id="hOrigOdds" type="text" value="2.10" placeholder="2.10 or +110" class="w-full bg-black border border-white/15 rounded-xl px-2.5 py-2 text-white font-mono-num" />
+          </div>
+          <div>
+            <label for="hOppOdds" class="block text-[10px] text-gray-400 font-bold mb-1">Live Opp Odds</label>
+            <input id="hOppOdds" type="text" value="2.60" placeholder="2.60 or +160" class="w-full bg-black border border-white/15 rounded-xl px-2.5 py-2 text-white font-mono-num" />
+          </div>
+        </div>
+        <div id="hedgeLiveOut" class="rounded-2xl bg-black/70 border border-white/10 p-3 space-y-1.5 text-[11px]"></div>
+      </div>
+
+      <!-- Mode 2: Cross-Book Arbitrage / Surebet -->
+      <div id="hedgeArbPane" class="hidden space-y-2.5 text-xs">
+        <p class="text-[11px] text-gray-400">If Book A + Book B implied probabilities sum under 100%, splitting stakes guarantees profit no matter who wins.</p>
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label for="aTotalStake" class="block text-[10px] text-gray-400 font-bold mb-1">Total Stake</label>
+            <input id="aTotalStake" type="number" min="1" step="10" value="100" class="w-full bg-black border border-white/15 rounded-xl px-2.5 py-2 text-white font-mono-num" />
+          </div>
+          <div>
+            <label for="aOddsA" class="block text-[10px] text-gray-400 font-bold mb-1">Book A Odds</label>
+            <input id="aOddsA" type="text" value="1.64" placeholder="1.64 or -157" class="w-full bg-black border border-white/15 rounded-xl px-2.5 py-2 text-white font-mono-num" />
+          </div>
+          <div>
+            <label for="aOddsB" class="block text-[10px] text-gray-400 font-bold mb-1">Book B Odds</label>
+            <input id="aOddsB" type="text" value="2.60" placeholder="2.60 or +160" class="w-full bg-black border border-white/15 rounded-xl px-2.5 py-2 text-white font-mono-num" />
+          </div>
+        </div>
+        <div id="hedgeArbOut" class="rounded-2xl bg-black/70 border border-white/10 p-3 space-y-1.5 text-[11px]"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- ==================== TOAST NOTIFICATION ==================== -->
   <div id="toast" class="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2.5 rounded-2xl bg-white text-black text-xs font-extrabold shadow-2xl max-w-[90vw] text-center"></div>
 
@@ -545,6 +628,9 @@
         picksFilter: 'ALL',
         ensembleMode: readStore('edgeos_ensemble_mode_v41', 'sharp'), // 'sharp' | 'pure'
         bankroll: readStore('edgeos_bankroll', 1000),
+        dailyStopPct: readStore('edgeos_daily_stop_pct', 5),
+        maxBetPct: readStore('edgeos_max_bet_pct', 2),
+        maxLossStreak: readStore('edgeos_max_loss_streak', 3),
         refreshSec: readStore('edgeos_refresh_sec', 15),
         countdownSec: 15,
         countdownTimer: null,
@@ -1605,26 +1691,39 @@
           betReason: ''
         };
 
-        if (SQ) {
-          const trap = SQ.assessTrapRisk(evObj, m, intel);
-          evObj.trapWarning = trap.trapWarning;
-          evObj.outlierWarning = trap.outlierWarning;
-          evObj.injuryOutPick = trap.injuryOutPick;
-          evObj.steamAgainst = trap.steamAgainst;
-          if (evObj.outlierWarning) {
-            evObj.kellyPct = 0;
-            evObj.stake = 0;
-          }
-          const bt = SQ.classifyBetTier(evObj, m, intel);
-          evObj.betTier = bt.tier;
-          evObj.betScore = bt.score;
-          evObj.betReason = bt.reason;
+        return applyRiskShieldToEval(evObj, m, intel);
+      }
+
+      function applyRiskShieldToEval(evObj, m, intel) {
+        const SQ = window.EdgeOSSportsQuant;
+        if (!SQ) return evObj;
+        const trap = SQ.assessTrapRisk(evObj, m, intel);
+        evObj.trapWarning = trap.trapWarning;
+        evObj.outlierWarning = trap.outlierWarning;
+        evObj.injuryOutPick = trap.injuryOutPick;
+        evObj.steamAgainst = trap.steamAgainst;
+        const safe = SQ.calcSafeStake(evObj.pickProb, evObj.marketPickProb, evObj.ciHalf, state.bankroll, state.maxBetPct, 0.125);
+        evObj.safePct = safe.safePct;
+        evObj.safeStake = (evObj.trapWarning || evObj.outlierWarning) ? 0 : safe.safeStake;
+        evObj.breakevenPct = safe.breakevenPct;
+        evObj.winsPerLoss = safe.winsPerLoss;
+        evObj.juiceWarning = safe.juiceWarning;
+        if (evObj.outlierWarning || evObj.trapWarning) {
+          evObj.kellyPct = 0;
+          evObj.stake = 0;
+        } else {
+          evObj.kellyPct = evObj.safePct;
+          evObj.stake = evObj.safeStake;
         }
+        const bt = SQ.classifyBetTier(evObj, m, intel);
+        evObj.betTier = bt.tier;
+        evObj.betScore = bt.score;
+        evObj.betReason = bt.reason;
         return evObj;
       }
 
 
-      // Dedicated LoL Quant Engine v4.1: Scoped Glicko-2 + 5v5 Draft + Blue-Side (+3.2%) + Fearless Draft Monte Carlo
+      // Dedicated LoL Quant Engine v4.2: Scoped Glicko-2 + 5v5 Draft + Blue-Side (+3.2%) + Fearless Draft Monte Carlo
       function evaluateLolMatch(m) {
         const gA = lookupGlicko(m.teamA, 'LOL');
         const gB = lookupGlicko(m.teamB, 'LOL');
@@ -1724,16 +1823,7 @@
           stake: kelly.stake, ciHalf: ciHalf, formulaLabel: liveNote, draftInfo: draftInfo,
           trapWarning: null, outlierWarning: null, betTier: 'STANDARD', betScore: 0, betReason: ''
         };
-        const SQ = window.EdgeOSSportsQuant;
-        if (SQ) {
-          const trap = SQ.assessTrapRisk(evObj, m, null);
-          evObj.trapWarning = trap.trapWarning;
-          evObj.outlierWarning = trap.outlierWarning;
-          if (evObj.outlierWarning) { evObj.kellyPct = 0; evObj.stake = 0; }
-          const bt = SQ.classifyBetTier(evObj, m, null);
-          evObj.betTier = bt.tier; evObj.betScore = bt.score; evObj.betReason = bt.reason;
-        }
-        return evObj;
+        return applyRiskShieldToEval(evObj, m, null);
       }
 
       function evaluateEsportsMatch(m) {
@@ -1769,16 +1859,7 @@
           draftInfo: sim.draftInfo || null,
           trapWarning: null, outlierWarning: null, betTier: 'STANDARD', betScore: 0, betReason: ''
         };
-        const SQ = window.EdgeOSSportsQuant;
-        if (SQ) {
-          const trap = SQ.assessTrapRisk(evObj, m, null);
-          evObj.trapWarning = trap.trapWarning;
-          evObj.outlierWarning = trap.outlierWarning;
-          if (evObj.outlierWarning) { evObj.kellyPct = 0; evObj.stake = 0; }
-          const bt = SQ.classifyBetTier(evObj, m, null);
-          evObj.betTier = bt.tier; evObj.betScore = bt.score; evObj.betReason = bt.reason;
-        }
-        return evObj;
+        return applyRiskShieldToEval(evObj, m, null);
       }
 
       // =========================================================================
@@ -2051,6 +2132,9 @@
           const urls = [
             'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=games&limit=50&order=volume24hr&ascending=false',
             'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=games&limit=50&offset=50&order=volume24hr&ascending=false',
+            'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=nba&limit=25&order=volume24hr&ascending=false',
+            'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=nfl&limit=25&order=volume24hr&ascending=false',
+            'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=nhl&limit=25&order=volume24hr&ascending=false',
             'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=dota-2&limit=25&order=volume24hr&ascending=false',
             'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=counter-strike-2&limit=25&order=volume24hr&ascending=false',
             'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=valorant&limit=20&order=volume24hr&ascending=false',
@@ -2514,11 +2598,27 @@
               (namesRoughlyMatch(m.teamA, pm.teamB) && namesRoughlyMatch(m.teamB, pm.teamA))
             );
             if (hit) {
+              const sameOrder = namesRoughlyMatch(hit.teamA, pm.teamA);
+              const pmA = sameOrder ? pm.rawMarketA : pm.rawMarketB;
+              const pmB = sameOrder ? pm.rawMarketB : pm.rawMarketA;
               if (!hit.rawMarketA || !hit.rawMarketB) {
-                const sameOrder = namesRoughlyMatch(hit.teamA, pm.teamA);
-                hit.rawMarketA = sameOrder ? pm.rawMarketA : pm.rawMarketB;
-                hit.rawMarketB = sameOrder ? pm.rawMarketB : pm.rawMarketA;
+                hit.rawMarketA = pmA;
+                hit.rawMarketB = pmB;
                 hit.oddsBook = 'Polymarket';
+              } else if (hit.league !== 'SOCCER' && !hit.rawMarketDraw && pmA > 0.02 && pmB > 0.02 && SQ) {
+                // Compare primary book (e.g. DraftKings) vs Polymarket for guaranteed 2-way cross-book arbitrage
+                const dkDecA = 1 / hit.rawMarketA, dkDecB = 1 / hit.rawMarketB;
+                const pmDecA = 1 / pmA, pmDecB = 1 / pmB;
+                const bestDecA = Math.max(dkDecA, pmDecA);
+                const bestDecB = Math.max(dkDecB, pmDecB);
+                const bookA = pmDecA > dkDecA ? 'Polymarket' : (hit.oddsBook || 'DraftKings');
+                const bookB = pmDecB > dkDecB ? 'Polymarket' : (hit.oddsBook || 'DraftKings');
+                if (bookA !== bookB) {
+                  const arb = SQ.calcArbitrage(bestDecA, bestDecB, 100);
+                  if (arb && arb.isArb && arb.roiPct > 0.05) {
+                    hit.arbInfo = Object.assign({ bestDecA: bestDecA, bestDecB: bestDecB, bookA: bookA, bookB: bookB }, arb);
+                  }
+                }
               }
             } else {
               unmatched.push(pm);
@@ -2691,8 +2791,32 @@
           document.getElementById('engineFormulaSub').textContent = 'Scoped BO3.gg + Academy Guard + OpenDota Top-300 + Draft MC';
         }
 
-        // Quant bar & filter bar visibility
+        // Quant bar, Shield banner & filter bar visibility
         document.getElementById('quantControlBar').classList.toggle('hidden', isPicks || isFeeds);
+        const sb = document.getElementById('shieldBanner');
+        if (sb) {
+          sb.classList.toggle('hidden', isFeeds);
+          const SQ = window.EdgeOSSportsQuant;
+          if (SQ && SQ.evaluateBankrollShield) {
+            const sh = SQ.evaluateBankrollShield(state.picks, state.bankroll, state.dailyStopPct, state.maxLossStreak);
+            const tEl = document.getElementById('shieldTitle');
+            const sEl = document.getElementById('shieldSub');
+            if (sh.locked) {
+              sb.className = 'card-surface rounded-2xl px-3 py-2.5 border border-rose-500/60 bg-rose-500/15 flex items-center justify-between gap-2';
+              tEl.className = 'text-[11px] font-black text-rose-200 truncate';
+              tEl.innerHTML = '&#128721; STOP-LOSS LOCKED · New Bets Paused';
+              sEl.className = 'text-[10px] text-rose-200/80 truncate';
+              sEl.textContent = sh.reasons.join(' · ');
+            } else {
+              sb.className = 'card-surface rounded-2xl px-3 py-2.5 border border-emerald-500/25 flex items-center justify-between gap-2';
+              tEl.className = 'text-[11px] font-black text-emerald-300 truncate';
+              const netStr = (sh.todayNet >= 0 ? '+$' : '-$') + Math.round(Math.abs(sh.todayNet));
+              tEl.innerHTML = '&#128737; Bankroll Shield Active · Today ' + netStr + ' · &frac18;-Kelly (&le;' + state.maxBetPct + '%)';
+              sEl.className = 'text-[10px] text-gray-400 truncate';
+              sEl.textContent = 'Stop-Loss -' + state.dailyStopPct + '% · ' + state.maxLossStreak + '-Loss Tilt Lock · Open Risk $' + sh.openExposure;
+            }
+          }
+        }
         document.getElementById('filterBar').classList.toggle('hidden', isPicks || isFeeds);
         document.getElementById('matchesView').classList.toggle('hidden', isPicks || isFeeds);
         document.getElementById('picksView').classList.toggle('hidden', !isPicks);
@@ -2755,7 +2879,7 @@
           if (m.isLive) counts.LIVE++;
           counts[m.league] = (counts[m.league] || 0) + 1;
           const ev = evalMatchForTab(m, isSports, isLol);
-          if (ev && (ev.betTier === 'CONSENSUS_LOCK' || ev.betTier === 'CLEAN_VALUE')) counts.BEST++;
+          if (ev && (ev.betTier === 'ARB_SUREBET' || ev.betTier === 'CONSENSUS_LOCK' || ev.betTier === 'CLEAN_VALUE')) counts.BEST++;
         });
 
         let chips;
@@ -2801,7 +2925,7 @@
 
         const evaluated = all.map(m => ({ m: m, ev: evalMatchForTab(m, isSports, isLol) }));
         const filtered = evaluated.filter(pair => {
-          if (filter === 'BEST') return pair.ev.betTier === 'CONSENSUS_LOCK' || pair.ev.betTier === 'CLEAN_VALUE';
+          if (filter === 'BEST') return pair.ev.betTier === 'ARB_SUREBET' || pair.ev.betTier === 'CONSENSUS_LOCK' || pair.ev.betTier === 'CLEAN_VALUE';
           if (filter === 'ALL') return true;
           if (filter === 'LIVE') return pair.m.isLive;
           return pair.m.league === filter;
@@ -2812,7 +2936,7 @@
 
         if (!filtered.length) {
           const emptyMsg = filter === 'BEST'
-            ? 'No games passed the strict <strong>Consensus Lock</strong> (Model + Market &ge; 65% agree, no traps) or <strong>Clean Sharp Value</strong> (+2% to +18% clean EV, 0 Out) filters right now. Check <strong>ALL</strong> to inspect every game.'
+            ? 'No games passed the strict <strong>Guaranteed Arb</strong>, <strong>Positive-EV Sharp Value</strong>, or <strong>Consensus Favorite</strong> filters right now. Check <strong>ALL</strong> to inspect every game.'
             : ('No real ' + (isSports ? 'sports' : (isLol ? 'LoL' : 'esports')) + ' games matched right now (or external live feeds are temporarily unreachable). Tap <strong>Retry Live Feeds</strong>, check optional keys in <strong>Feeds</strong>, or tap <strong>+ Add Match</strong> to run the quant model on any live game.');
           container.innerHTML =
             '<div class="card-surface rounded-3xl p-6 text-center space-y-3">' +
@@ -2850,14 +2974,18 @@
           const SQ = window.EdgeOSSportsQuant;
 
           let edgeBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-white/10 text-gray-300">MODEL ONLY</span>';
-          if (ev.outlierWarning) {
+          if (ev.betTier === 'ARB_SUREBET' && m.arbInfo) {
+            edgeBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-400 text-black">&#9889; ARB +' + m.arbInfo.roiPct.toFixed(2) + '%</span>';
+          } else if (ev.outlierWarning) {
             edgeBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500 text-white">MODEL OUTLIER · CHECK NEWS</span>';
           } else if (ev.trapWarning) {
             edgeBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500 text-white">TRAP RISK · PASS</span>';
-          } else if (ev.betTier === 'CONSENSUS_LOCK') {
-            edgeBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500 text-black">&#9733; CONSENSUS LOCK</span>';
           } else if (ev.betTier === 'CLEAN_VALUE') {
-            edgeBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-400 text-black">&#9733; SHARP VALUE · +' + ev.evPct.toFixed(1) + '%</span>';
+            edgeBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500 text-black">&#9733; +EV VALUE · +' + ev.evPct.toFixed(1) + '%</span>';
+          } else if (ev.betTier === 'CONSENSUS_LOCK') {
+            edgeBadge = ev.juiceWarning
+              ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-400 text-black">HIGH WIN% · -EV JUICE</span>'
+              : '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500 text-black">&#9733; CONSENSUS LOCK</span>';
           } else if (ev.evPct !== null) {
             if (ev.evPct >= 1.5) {
               edgeBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-400/20 text-amber-300 border border-amber-400/35">+' + ev.evPct.toFixed(1) + '% EV</span>';
@@ -2952,13 +3080,29 @@
                 (infoPills.length ? '<div class="flex flex-wrap gap-1.5 text-[10px] pt-0.5">' + infoPills.join('') + '</div>' : '') +
               '</div>' +
 
+              // Guaranteed Cross-Book Arbitrage (Surebet) Banner
+              (m.arbInfo && m.arbInfo.isArb ? (
+                '<div class="rounded-xl px-3 py-2 bg-emerald-500/20 border border-emerald-400/50 text-[11px] text-emerald-200 font-bold flex items-center justify-between gap-2">' +
+                  '<div class="min-w-0">' +
+                    '<div class="text-emerald-300 font-black">&#9889; GUARANTEED ARB +' + m.arbInfo.roiPct.toFixed(2) + '%</div>' +
+                    '<div class="text-[10px] text-emerald-100/90 font-mono-num">Per $100: Bet $' + m.arbInfo.stakeA.toFixed(2) + ' ' + esc(m.teamA) + ' (' + esc(m.arbInfo.bookA) + ' @ ' + m.arbInfo.bestDecA.toFixed(2) + ') + $' + m.arbInfo.stakeB.toFixed(2) + ' ' + esc(m.teamB) + ' (' + esc(m.arbInfo.bookB) + ' @ ' + m.arbInfo.bestDecB.toFixed(2) + ')</div>' +
+                  '</div>' +
+                  '<button type="button" data-open-arb="' + esc(m.id) + '" class="m3-ripple shrink-0 px-2.5 py-1.5 rounded-lg bg-emerald-400 text-black text-[10px] font-black">Calc Split</button>' +
+                '</div>'
+              ) : '') +
+
               // Adverse-Selection Trap Risk Guard Banner
               (ev.trapWarning ? (
                 '<div class="rounded-xl px-3 py-2 bg-rose-500/15 border border-rose-500/40 text-[11px] text-rose-200 font-bold flex items-start gap-2">' +
                   '<span class="shrink-0 text-amber-300 font-black">&#9888;</span>' +
                   '<span>' + esc(ev.trapWarning) + ' — verify late news before acting.</span>' +
                 '</div>'
-              ) : '') +
+              ) : (ev.juiceWarning ? (
+                '<div class="rounded-xl px-3 py-2 bg-amber-500/15 border border-amber-400/40 text-[11px] text-amber-200 font-bold flex items-start gap-2">' +
+                  '<span class="shrink-0 text-amber-300 font-black">&#9888;</span>' +
+                  '<span>' + esc(ev.juiceWarning) + '</span>' +
+                '</div>'
+              ) : '')) +
 
               // Crystal-Clear Winner Prediction Banner (Exact Team Name + Confidence Tier + Margin)
               '<div class="rounded-2xl p-3 border ' + accentBg + ' flex items-center justify-between gap-2">' +
@@ -3100,7 +3244,10 @@
                     }
                     return rows.join('');
                   })() : '') +
-                  '<div class="flex justify-between gap-2"><span class="text-gray-400">Quarter-Kelly Stake:</span><span class="font-mono-num text-emerald-300 font-bold">' + (ev.kellyPct > 0 ? ev.kellyPct.toFixed(2) + '% ($' + ev.stake + ')' : '0% (No positive edge)') + '</span></div>' +
+                  (ev.breakevenPct ? (
+                    '<div class="flex justify-between gap-2"><span class="text-gray-400">Breakeven Win Rate:</span><span class="font-mono-num ' + (ev.winsPerLoss >= 3 ? 'text-amber-300 font-bold' : 'text-gray-200') + '">' + ev.breakevenPct.toFixed(1) + '%' + (ev.winsPerLoss >= 2 ? (' (1 loss = ' + ev.winsPerLoss.toFixed(1) + ' wins)') : '') + '</span></div>'
+                  ) : '') +
+                  '<div class="flex justify-between gap-2"><span class="text-gray-400">Safe Stake (&frac18;-Kelly, &le;' + state.maxBetPct + '%):</span><span class="font-mono-num ' + (ev.kellyPct > 0 ? 'text-emerald-300 font-bold' : 'text-amber-300 font-bold') + '">' + (ev.kellyPct > 0 ? (ev.kellyPct.toFixed(2) + '% ($' + ev.stake + ')') : '0% (No safe +EV edge)') + '</span></div>' +
                 '</div>'
               ) : '') +
             '</article>'
@@ -3240,6 +3387,7 @@
                     '<label class="block"><span class="text-gray-400">Open Market %</span><input type="number" min="1" max="99" step="0.5" placeholder="e.g. 52" value="' + (p.marketProb ? (p.marketProb * 100).toFixed(1) : '') + '" data-pick-open-mkt="' + esc(p.id) + '" class="mt-0.5 w-full bg-black border border-white/15 rounded-lg px-2 py-1 text-white font-mono-num" /></label>' +
                     '<label class="block"><span class="text-gray-400">Closing Market % (CLV)</span><input type="number" min="1" max="99" step="0.5" placeholder="e.g. 58" value="' + (p.closingProb ? (p.closingProb * 100).toFixed(1) : '') + '" data-pick-close-mkt="' + esc(p.id) + '" class="mt-0.5 w-full bg-black border border-white/15 rounded-lg px-2 py-1 text-white font-mono-num" /></label>' +
                   '</div>' +
+                  '<button type="button" data-hedge-pick="' + esc(p.id) + '" class="m3-ripple w-full py-1.5 rounded-xl bg-cyan-500/15 border border-cyan-400/35 text-cyan-300 text-[11px] font-black">&#128737; Live Hedge / Lock Profit Calculator</button>' +
                   '<div class="grid grid-cols-2 gap-2">' +
                     '<button type="button" data-grade-id="' + esc(p.id) + '" data-grade="WIN" class="m3-ripple py-2 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-black">Mark Real WIN</button>' +
                     '<button type="button" data-grade-id="' + esc(p.id) + '" data-grade="LOSS" class="m3-ripple py-2 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-300 text-xs font-black">Mark Real LOSS</button>' +
@@ -3272,6 +3420,12 @@
         document.getElementById('oddsKeyInput').value = state.oddsKey;
         document.getElementById('bankrollInput').value = state.bankroll;
         document.getElementById('refreshSelect').value = String(state.refreshSec);
+        const dsEl = document.getElementById('dailyStopInput');
+        if (dsEl) dsEl.value = state.dailyStopPct;
+        const mbEl = document.getElementById('maxBetInput');
+        if (mbEl) mbEl.value = state.maxBetPct;
+        const msEl = document.getElementById('maxStreakInput');
+        if (msEl) msEl.value = state.maxLossStreak;
         updateNotifUI();
       }
 
@@ -3561,6 +3715,22 @@
           return;
         }
 
+        const arbBtn = e.target.closest('[data-open-arb]');
+        if (arbBtn) {
+          const id = arbBtn.getAttribute('data-open-arb');
+          const m = getActiveList(state.tab).find(x => x.id === id);
+          if (m && m.arbInfo) {
+            openHedgeModal('arb', {
+              totalStake: 100,
+              oddsA: m.arbInfo.bestDecA.toFixed(3),
+              oddsB: m.arbInfo.bestDecB.toFixed(3)
+            });
+          } else {
+            openHedgeModal('arb');
+          }
+          return;
+        }
+
         const trackBtn = e.target.closest('[data-track-pick]');
         if (trackBtn) {
           const id = trackBtn.getAttribute('data-track-pick');
@@ -3572,8 +3742,16 @@
             showToast('Already tracked in My Picks');
             return;
           }
+          if (SQ && typeof SQ.evaluateBankrollShield === 'function') {
+            const sh = SQ.evaluateBankrollShield(state.picks, state.bankroll, state.dailyStopPct, state.maxLossStreak);
+            if (sh.locked) {
+              showToast('Bankroll Shield Locked: ' + sh.reasons.join(' · ') + ' (adjust in Feeds)');
+              return;
+            }
+          }
           const ev = isSports ? evaluateSportsMatch(m) : (isLol ? evaluateLolMatch(m) : evaluateEsportsMatch(m));
-          const paperStake = ev.stake && ev.stake > 0 ? ev.stake : Math.max(10, Math.round((Number(state.bankroll) || 1000) * 0.01));
+          const maxUnit = Math.max(5, Math.round((Number(state.bankroll) || 1000) * (Math.min(state.maxBetPct || 2, 1) / 100)));
+          const paperStake = (ev.safeStake && ev.safeStake > 0) ? ev.safeStake : ((ev.stake && ev.stake > 0) ? ev.stake : maxUnit);
           state.picks.unshift({
             id: 'pick_' + Date.now(),
             matchId: m.id,
@@ -3588,7 +3766,7 @@
             createdAt: new Date().toISOString()
           });
           writeStore('edgeos_picks_v1', state.picks);
-          showToast('Paper ticket logged: ' + ev.pickTeam + ' ($' + paperStake + ')');
+          showToast((ev.juiceWarning ? 'Tracked (Watch -EV Juice!): ' : 'Paper ticket logged: ') + ev.pickTeam + ' ($' + paperStake + ')');
           renderAll();
         }
       });
@@ -3630,6 +3808,24 @@
       });
 
       document.getElementById('picksList').addEventListener('click', function(e) {
+        const hedgeBtn = e.target.closest('[data-hedge-pick]');
+        if (hedgeBtn) {
+          const pid = hedgeBtn.getAttribute('data-hedge-pick');
+          const pick = state.picks.find(p => p.id === pid);
+          if (pick) {
+            const entryDec = (pick.marketProb && pick.marketProb > 0.02 && pick.marketProb < 0.98)
+              ? (1 / pick.marketProb).toFixed(2)
+              : '1.91';
+            openHedgeModal('live', {
+              origStake: pick.paperStake || 20,
+              origOdds: entryDec,
+              oppOdds: '2.60'
+            });
+          } else {
+            openHedgeModal('live');
+          }
+          return;
+        }
         const btn = e.target.closest('[data-grade-id]');
         if (!btn) return;
         const pid = btn.getAttribute('data-grade-id');
@@ -3637,6 +3833,7 @@
         const pick = state.picks.find(p => p.id === pid);
         if (!pick) return;
         pick.result = res;
+        pick.gradedAt = new Date().toISOString();
         writeStore('edgeos_picks_v1', state.picks);
         showToast('Graded as Real ' + res);
         renderAll();
@@ -3688,13 +3885,131 @@
         const v = Math.max(10, Number(e.target.value) || 1000);
         state.bankroll = v;
         writeStore('edgeos_bankroll', v);
-        showToast('Kelly bankroll set to $' + v);
+        showToast('Bankroll set to $' + v);
+        renderAll();
       });
       document.getElementById('refreshSelect').addEventListener('change', function(e) {
         state.refreshSec = Number(e.target.value) || 0;
         writeStore('edgeos_refresh_sec', state.refreshSec);
         resetRefreshInterval();
         showToast(state.refreshSec ? 'Auto-refresh: every ' + state.refreshSec + 's' : 'Auto-refresh paused');
+      });
+      const dsInp = document.getElementById('dailyStopInput');
+      if (dsInp) dsInp.addEventListener('change', function(e) {
+        state.dailyStopPct = Math.max(1, Math.min(25, Number(e.target.value) || 5));
+        writeStore('edgeos_daily_stop_pct', state.dailyStopPct);
+        showToast('Daily stop-loss set to ' + state.dailyStopPct + '%');
+        renderAll();
+      });
+      const mbInp = document.getElementById('maxBetInput');
+      if (mbInp) mbInp.addEventListener('change', function(e) {
+        state.maxBetPct = Math.max(0.5, Math.min(5, Number(e.target.value) || 2));
+        writeStore('edgeos_max_bet_pct', state.maxBetPct);
+        showToast('Max bet cap set to ' + state.maxBetPct + '%');
+        renderAll();
+      });
+      const msInp = document.getElementById('maxStreakInput');
+      if (msInp) msInp.addEventListener('change', function(e) {
+        state.maxLossStreak = Math.max(2, Math.min(10, Math.round(Number(e.target.value) || 3)));
+        writeStore('edgeos_max_loss_streak', state.maxLossStreak);
+        showToast('Tilt lock set to ' + state.maxLossStreak + ' losses in a row');
+        renderAll();
+      });
+
+      // Loss-Prevention Modal: Live Profit Hedge & Cross-Book Arbitrage Calculator
+      function setHedgeMode(mode) {
+        const isArb = mode === 'arb';
+        const livePane = document.getElementById('hedgeLivePane');
+        const arbPane = document.getElementById('hedgeArbPane');
+        const liveBtn = document.getElementById('hedgeModeLiveBtn');
+        const arbBtn = document.getElementById('hedgeModeArbBtn');
+        if (!livePane || !arbPane) return;
+        livePane.classList.toggle('hidden', isArb);
+        arbPane.classList.toggle('hidden', !isArb);
+        liveBtn.className = 'm3-ripple py-2 rounded-xl ' + (!isArb ? 'font-black bg-emerald-500 text-black' : 'font-bold text-gray-300');
+        arbBtn.className = 'm3-ripple py-2 rounded-xl ' + (isArb ? 'font-black bg-emerald-500 text-black' : 'font-bold text-gray-300');
+        if (isArb) updateArbCalc(); else updateHedgeCalc();
+      }
+      function updateHedgeCalc() {
+        const out = document.getElementById('hedgeLiveOut');
+        if (!out || !SQ) return;
+        const stake = Number(document.getElementById('hOrigStake').value);
+        const d1 = SQ.parseOddsToDecimal(document.getElementById('hOrigOdds').value);
+        const d2 = SQ.parseOddsToDecimal(document.getElementById('hOppOdds').value);
+        const res = SQ.calcLiveHedge(stake, d1, d2);
+        if (!res) {
+          out.innerHTML = '<div class="text-rose-300 font-bold">Enter valid positive stake and Decimal (&gt;1.01) or American (+150 / -120) odds.</div>';
+          return;
+        }
+        const eqCol = res.locksGreen ? 'text-emerald-300' : 'text-rose-300';
+        const frCol = res.freeRollOrigWinProfit >= 0 ? 'text-cyan-300' : 'text-amber-300';
+        out.innerHTML =
+          '<div class="flex justify-between gap-2"><span class="text-gray-400">Parsed Decimal Odds:</span><span class="font-mono-num text-white">' + d1.toFixed(2) + 'x vs ' + d2.toFixed(2) + 'x</span></div>' +
+          '<div class="pt-1.5 border-t border-white/10 font-black ' + eqCol + '">' + (res.locksGreen ? '&#9989; Equal-Profit Lock (Guaranteed Green)' : '&#9888; Loss-Cut Hedge (Not in Profit Yet)') + '</div>' +
+          '<div class="flex justify-between gap-2"><span class="text-gray-400">Hedge Opponent Stake:</span><span class="font-mono-num font-black text-white">$' + res.equalHedgeStake.toFixed(2) + '</span></div>' +
+          '<div class="flex justify-between gap-2"><span class="text-gray-400">Net Profit (Either Winner):</span><span class="font-mono-num font-black ' + eqCol + '">' + (res.equalProfit >= 0 ? '+' : '') + '$' + res.equalProfit.toFixed(2) + ' (' + (res.equalRoiPct >= 0 ? '+' : '') + res.equalRoiPct.toFixed(2) + '%)</span></div>' +
+          '<div class="pt-1.5 border-t border-white/10 font-black ' + frCol + '">Free-Roll Hedge ($0 Loss If Opponent Wins)</div>' +
+          '<div class="flex justify-between gap-2"><span class="text-gray-400">Breakeven Hedge Stake:</span><span class="font-mono-num font-bold text-white">$' + res.freeRollStake.toFixed(2) + '</span></div>' +
+          '<div class="flex justify-between gap-2"><span class="text-gray-400">Profit If Original Pick Wins:</span><span class="font-mono-num font-bold ' + frCol + '">' + (res.freeRollOrigWinProfit >= 0 ? '+' : '') + '$' + res.freeRollOrigWinProfit.toFixed(2) + ' ($0 if opp wins)</span></div>';
+      }
+      function updateArbCalc() {
+        const out = document.getElementById('hedgeArbOut');
+        if (!out || !SQ) return;
+        const tot = Number(document.getElementById('aTotalStake').value);
+        const dA = SQ.parseOddsToDecimal(document.getElementById('aOddsA').value);
+        const dB = SQ.parseOddsToDecimal(document.getElementById('aOddsB').value);
+        const res = SQ.calcArbitrage(dA, dB, tot);
+        if (!res) {
+          out.innerHTML = '<div class="text-rose-300 font-bold">Enter valid Total Stake and Decimal (&gt;1.01) or American (+160 / -150) odds for both books.</div>';
+          return;
+        }
+        const statusCol = res.isArb ? 'text-emerald-300' : 'text-rose-300';
+        out.innerHTML =
+          '<div class="font-black ' + statusCol + '">' + (res.isArb ? ('&#9889; GUARANTEED SUREBET (+' + res.roiPct.toFixed(2) + '% ROI)') : ('No Arb — Combined Implied ' + res.invSumPct.toFixed(2) + '% (Vig ' + (res.invSumPct - 100).toFixed(2) + '%)')) + '</div>' +
+          '<div class="flex justify-between gap-2"><span class="text-gray-400">Book A (' + dA.toFixed(3) + 'x) Stake:</span><span class="font-mono-num font-black text-white">$' + res.stakeA.toFixed(2) + '</span></div>' +
+          '<div class="flex justify-between gap-2"><span class="text-gray-400">Book B (' + dB.toFixed(3) + 'x) Stake:</span><span class="font-mono-num font-black text-white">$' + res.stakeB.toFixed(2) + '</span></div>' +
+          '<div class="flex justify-between gap-2"><span class="text-gray-400">Total Payout (Either Side):</span><span class="font-mono-num font-bold text-white">$' + res.payout.toFixed(2) + '</span></div>' +
+          '<div class="flex justify-between gap-2"><span class="text-gray-400">Guaranteed Net Profit:</span><span class="font-mono-num font-black ' + statusCol + '">' + (res.guaranteedProfit >= 0 ? '+' : '') + '$' + res.guaranteedProfit.toFixed(2) + '</span></div>' +
+          '<div class="text-[10px] text-gray-400 pt-1 border-t border-white/10">Check book fees, limits &amp; identical settlement rules (e.g. OT included) before placing both legs simultaneously.</div>';
+      }
+      function openHedgeModal(mode, prefill) {
+        const modal = document.getElementById('hedgeModal');
+        if (!modal) return;
+        if (prefill) {
+          if (prefill.origStake !== undefined) document.getElementById('hOrigStake').value = prefill.origStake;
+          if (prefill.origOdds !== undefined) document.getElementById('hOrigOdds').value = prefill.origOdds;
+          if (prefill.oppOdds !== undefined) document.getElementById('hOppOdds').value = prefill.oppOdds;
+          if (prefill.totalStake !== undefined) document.getElementById('aTotalStake').value = prefill.totalStake;
+          if (prefill.oddsA !== undefined) document.getElementById('aOddsA').value = prefill.oddsA;
+          if (prefill.oddsB !== undefined) document.getElementById('aOddsB').value = prefill.oddsB;
+        }
+        setHedgeMode(mode === 'arb' ? 'arb' : 'live');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+      function closeHedgeModal() {
+        const modal = document.getElementById('hedgeModal');
+        if (!modal) return;
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+      const openHedgeBtnEl = document.getElementById('openHedgeCalcBtn');
+      if (openHedgeBtnEl) openHedgeBtnEl.addEventListener('click', function() { openHedgeModal('live'); });
+      const closeHedgeBtnEl = document.getElementById('closeHedgeModalBtn');
+      if (closeHedgeBtnEl) closeHedgeBtnEl.addEventListener('click', closeHedgeModal);
+      const hedgeModalEl = document.getElementById('hedgeModal');
+      if (hedgeModalEl) hedgeModalEl.addEventListener('click', function(e) { if (e.target.id === 'hedgeModal') closeHedgeModal(); });
+      const hmLiveBtn = document.getElementById('hedgeModeLiveBtn');
+      if (hmLiveBtn) hmLiveBtn.addEventListener('click', function() { setHedgeMode('live'); });
+      const hmArbBtn = document.getElementById('hedgeModeArbBtn');
+      if (hmArbBtn) hmArbBtn.addEventListener('click', function() { setHedgeMode('arb'); });
+      ['hOrigStake', 'hOrigOdds', 'hOppOdds'].forEach(function(id) {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('input', updateHedgeCalc);
+      });
+      ['aTotalStake', 'aOddsA', 'aOddsB'].forEach(function(id) {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('input', updateArbCalc);
       });
 
       // Add Match Modal

@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """
-EdgeOS v4.1 24/7 Max-Accuracy Full Sports & Esports Quant Scanner
-Zero-dependency Python 3 monitor implementing EdgeOS v4.1 calibration:
+EdgeOS v4.2 24/7 Loss-Prevention, Arbitrage & Max-Accuracy Quant Scanner
+Zero-dependency Python 3 monitor implementing EdgeOS v4.2:
+  - Cross-Book Arbitrage (Surebet) Scanner: DraftKings vs Polymarket 2-way NBA/NFL/NHL
+  - Uncertainty-adjusted 1/8-Kelly staking (<= 2% bankroll cap) & -EV heavy-favorite juice warnings
   - Daily ?dates=YYYYMMDD rollover for NBA/NCAAB/WNBA/NCAAW/NHL/MLB
   - Live ESPN Standings net rating + Pythagorean (0% stale priors when gp>=6)
   - European Soccer Club-Tier Bayesian prior + shrunk Skellam-Poisson
@@ -9,10 +11,9 @@ Zero-dependency Python 3 monitor implementing EdgeOS v4.1 calibration:
   - College SOS fix (65% FPI/BPI + 35% Stern for NCAAF/NCAAB/NCAAW)
   - DraftKings moneylines + pregame close-vs-open steam + 3-way soccer de-vig
   - Outlier Guard (|quant - mkt| >= 18%) & Reverse-Steam / Injury Trap Guard
-  - Consensus Lock & Clean Value bet tiering
   - Verified 2026 BO3.gg CS2/VAL/LoL/Dota2 + game-scoped Glicko-2 + Academy guard
   - OpenDota top-300 /api/teams (DOTA2-only) + proMatches + heroStats + live
-  - Polymarket dedicated esports tags (dota-2, cs2, valorant, r6, esports)
+  - Polymarket dedicated esports & sports tags
 
 Alerts: stdout/Markdown digest, Telegram Bot, and/or Discord Webhook.
 """
@@ -352,14 +353,47 @@ def compute_kelly_ev(model_p: float, market_p):
     dec_odds = 1.0 / market_p
     b = dec_odds - 1.0
     ev_pct = ((model_p * dec_odds) - 1.0) * 100.0
-    full_kelly = max(0.0, (model_p * b - (1.0 - model_p)) / b) if b > 0 else 0.0
-    return ev_pct, min(5.0, full_kelly * 0.25 * 100.0)
+    # Uncertainty-adjusted 1/8-Kelly capped at 2.0% bankroll (matches sports_quant.js calcSafeStake)
+    safe_p = max(0.01, model_p - 0.014)
+    safe_ev = ((safe_p * dec_odds) - 1.0) * 100.0
+    if safe_ev <= 0.0 or b <= 0.0:
+        return ev_pct, 0.0
+    full_kelly = max(0.0, (safe_p * b - (1.0 - safe_p)) / b)
+    return ev_pct, round(min(2.0, full_kelly * 0.125 * 100.0), 2)
+
+
+def calc_arbitrage(dec_a: float, dec_b: float, total_stake: float = 100.0):
+    if dec_a <= 1.01 or dec_b <= 1.01:
+        return None
+    inv_sum = (1.0 / dec_a) + (1.0 / dec_b)
+    is_arb = inv_sum < 0.9999
+    roi_pct = ((1.0 / inv_sum) - 1.0) * 100.0
+    stake_a = total_stake * ((1.0 / dec_a) / inv_sum)
+    stake_b = total_stake - stake_a
+    payout = stake_a * dec_a
+    return {
+        "is_arb": is_arb,
+        "inv_sum_pct": round(inv_sum * 100.0, 2),
+        "roi_pct": round(roi_pct, 2),
+        "stake_a": round(stake_a, 2),
+        "stake_b": round(stake_b, 2),
+        "payout": round(payout, 2),
+        "profit": round(payout - total_stake, 2),
+    }
+
+
+def names_roughly_match(a: str, b: str) -> bool:
+    ka = re.sub(r"[^a-z0-9]", "", str(a or "").lower())
+    kb = re.sub(r"[^a-z0-9]", "", str(b or "").lower())
+    if len(ka) < 3 or len(kb) < 3:
+        return False
+    return ka == kb or ka in kb or kb in ka
 
 
 # ==================== HTTP & FETCHERS ====================
 
 def http_get_json(url: str, headers=None, timeout: int = 8):
-    req_headers = {"User-Agent": "EdgeOS-Monitor/4.1", "Accept": "application/json"}
+    req_headers = {"User-Agent": "EdgeOS-Monitor/4.2", "Accept": "application/json"}
     if headers:
         req_headers.update(headers)
     req = urllib.request.Request(url, headers=req_headers)
@@ -377,7 +411,7 @@ def http_post_json(url: str, payload: dict, timeout: int = 10) -> bool:
     req = urllib.request.Request(
         url,
         data=data,
-        headers={"Content-Type": "application/json", "User-Agent": "EdgeOS-Monitor/4.1"},
+        headers={"Content-Type": "application/json", "User-Agent": "EdgeOS-Monitor/4.2"},
         method="POST",
     )
     try:
@@ -385,6 +419,43 @@ def http_post_json(url: str, payload: dict, timeout: int = 10) -> bool:
             return 200 <= resp.status < 300
     except Exception:
         return False
+
+
+def fetch_polymarket_sports_2way() -> dict:
+    """Fetch active 2-way Polymarket moneyline markets for NBA/NFL/NHL for cross-book arb scanning."""
+    by_league = {"NBA": [], "NFL": [], "NHL": []}
+    tag_map = [("NBA", "nba"), ("NFL", "nfl"), ("NHL", "nhl")]
+    for lg, slug in tag_map:
+        url = f"https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug={slug}&limit=50&order=volume24hr&ascending=false"
+        data = http_get_json(url, timeout=7)
+        if not isinstance(data, list):
+            continue
+        for ev in data:
+            title = str(ev.get("title") or "")
+            if "more markets" in title.lower():
+                continue
+            for mkt in ev.get("markets") or []:
+                q = str(mkt.get("question") or title).lower()
+                if any(bad in q for bad in ("spread", "o/u", "over/under", "total", "1h", "1q", "quarter", "half", "period", "prop", "points", "yards", "touchdown")):
+                    continue
+                try:
+                    outcomes = json.loads(mkt.get("outcomes") or "[]")
+                    prices = json.loads(mkt.get("outcomePrices") or "[]")
+                except Exception:
+                    continue
+                if len(outcomes) != 2 or len(prices) != 2:
+                    continue
+                t0, t1 = str(outcomes[0]).strip(), str(outcomes[1]).strip()
+                if t0.lower() in ("yes", "no", "over", "under") or t1.lower() in ("yes", "no", "over", "under"):
+                    continue
+                try:
+                    p0, p1 = float(prices[0]), float(prices[1])
+                except Exception:
+                    continue
+                if 0.02 < p0 < 0.98 and 0.02 < p1 < 0.98:
+                    by_league[lg].append({"team_a": t0, "team_b": t1, "raw_a": p0, "raw_b": p1})
+                    break
+    return by_league
 
 
 def collect_standing_entries(node, out: list):
@@ -651,6 +722,7 @@ def scan_all_feeds(odds_key: str = "") -> list:
     findings = []
     market_odds = fetch_odds_api_map(odds_key)
     standings_db = sync_espn_standings()
+    poly_sports_2way = fetch_polymarket_sports_2way()
     now_utc = datetime.now(timezone.utc)
     d0 = now_utc.strftime("%Y%m%d")
     d1 = (now_utc + timedelta(days=1)).strftime("%Y%m%d")
@@ -798,6 +870,39 @@ def scan_all_feeds(odds_key: str = "") -> list:
         if outlier:
             kelly_pct = 0.0
 
+        arb_info = None
+        if espn_o and not is_soccer and league in poly_sports_2way:
+            dk_dec_a = 1.0 / espn_o["raw_a"]
+            dk_dec_b = 1.0 / espn_o["raw_b"]
+            dk_book = espn_o.get("book") or "DraftKings"
+            for pm in poly_sports_2way[league]:
+                fwd = names_roughly_match(t0, pm["team_a"]) and names_roughly_match(t1, pm["team_b"])
+                rev = names_roughly_match(t0, pm["team_b"]) and names_roughly_match(t1, pm["team_a"])
+                if not (fwd or rev):
+                    continue
+                pm_raw_a = pm["raw_a"] if fwd else pm["raw_b"]
+                pm_raw_b = pm["raw_b"] if fwd else pm["raw_a"]
+                pm_dec_a = 1.0 / pm_raw_a
+                pm_dec_b = 1.0 / pm_raw_b
+                best_dec_a = max(dk_dec_a, pm_dec_a)
+                best_dec_b = max(dk_dec_b, pm_dec_b)
+                book_a = "Polymarket" if pm_dec_a > dk_dec_a else dk_book
+                book_b = "Polymarket" if pm_dec_b > dk_dec_b else dk_book
+                if book_a != book_b:
+                    arb = calc_arbitrage(best_dec_a, best_dec_b, 100.0)
+                    if arb and arb["is_arb"] and arb["roi_pct"] > 0.05:
+                        arb_info = {
+                            **arb,
+                            "best_dec_a": round(best_dec_a, 3),
+                            "best_dec_b": round(best_dec_b, 3),
+                            "book_a": book_a,
+                            "book_b": book_b,
+                        }
+                        tier = "ARB_SUREBET"
+                        tier_score = 300.0 + arb["roi_pct"] * 10.0
+                        tier_reason = f"Cross-Book Arb +{arb['roi_pct']:.2f}% ({book_a} + {book_b})"
+                break
+
         mins_until = None
         dt = parse_iso_utc(ev.get("date"))
         if state == "pre" and dt:
@@ -814,6 +919,7 @@ def scan_all_feeds(odds_key: str = "") -> list:
             "quant_prob": quant_pa if pick_is_a else clamp_prob(1.0 - quant_pa - draw_p),
             "market_prob": mkt_pick_p, "pred_prob": pred_pick_p,
             "ev_pct": ev_pct, "kelly_pct": kelly_pct,
+            "arb_info": arb_info,
             "trap_risk": tier == "TRAP", "outlier": outlier,
             "bet_tier": tier, "bet_score": tier_score, "bet_reason": tier_reason,
             "steam_against": steam_against, "inj_out": inj_out_pick,
@@ -1129,10 +1235,13 @@ def filter_alerts(findings: list, min_conf: float, min_ev: float, state: dict, d
     now = time.time()
     for f in findings:
         reasons = []
-        if f.get("bet_tier") == "CONSENSUS_LOCK":
-            reasons.append(f"★ CONSENSUS LOCK ({f.get('bet_reason', '')})")
+        if f.get("bet_tier") == "ARB_SUREBET" and f.get("arb_info"):
+            a = f["arb_info"]
+            reasons.append(f"⚡ GUARANTEED ARB +{a['roi_pct']:.2f}% ({a['book_a']} + {a['book_b']})")
         elif f.get("bet_tier") == "CLEAN_VALUE":
-            reasons.append(f"★ SHARP VALUE (+{f['ev_pct']:.1f}% EV, ¼-Kelly {f['kelly_pct']:.1f}%)")
+            reasons.append(f"★ SHARP VALUE (+{f['ev_pct']:.1f}% EV, ⅛-Kelly {f['kelly_pct']:.2f}%)")
+        elif f.get("bet_tier") == "CONSENSUS_LOCK":
+            reasons.append(f"★ CONSENSUS LOCK ({f.get('bet_reason', '')})")
         elif f.get("trap_risk"):
             continue  # Never push Trap/Outlier fakes as recommended alerts
         else:
@@ -1161,30 +1270,44 @@ def format_markdown(findings: list, alerts: list) -> str:
     for f in findings:
         by_league[f["league"]] = by_league.get(f["league"], 0) + 1
     cov = ", ".join(f"{k}:{v}" for k, v in sorted(by_league.items(), key=lambda kv: -kv[1]))
-    locks = sorted([f for f in findings if f.get("bet_tier") == "CONSENSUS_LOCK"], key=lambda x: x.get("bet_score", 0), reverse=True)
+    arbs = sorted([f for f in findings if f.get("arb_info") and f["arb_info"].get("is_arb")], key=lambda x: x["arb_info"]["roi_pct"], reverse=True)
     values = sorted([f for f in findings if f.get("bet_tier") == "CLEAN_VALUE"], key=lambda x: x.get("ev_pct", 0), reverse=True)
+    locks = sorted([f for f in findings if f.get("bet_tier") == "CONSENSUS_LOCK"], key=lambda x: x.get("bet_score", 0), reverse=True)
     traps = [f for f in findings if f.get("trap_risk")]
 
     lines = [
-        f"### EdgeOS v4.1 Max-Accuracy Scan ({ts})",
-        f"Scanned **{len(findings)}** live/upcoming matches · **{len(locks)}** Consensus Locks · **{len(values)}** Clean Value · **{len(traps)}** Traps Filtered",
+        f"### EdgeOS v4.2 Loss-Prevention & Quant Scan ({ts})",
+        f"Scanned **{len(findings)}** live/upcoming matches · **{len(arbs)}** Surebet Arbs · **{len(values)}** Clean +EV Value · **{len(locks)}** Consensus Favorites · **{len(traps)}** Traps Filtered",
         f"Coverage: {cov}" if cov else "Coverage: none",
     ]
-    if locks:
-        lines.append("\n#### 🏆 Top Consensus Locks (Model + Market + FPI/BPI Agree)")
-        for f in locks[:12]:
-            p_str = f" | FPI/BPI {f['pred_prob']*100:.1f}%" if f.get("pred_prob") is not None else ""
-            inj_str = f" | Out:{f['inj_out']}" if f.get("inj_out") else ""
+    if arbs:
+        lines.append("\n#### ⚡ Guaranteed Cross-Book Arbitrage (Surebets — Check Fees/Limits First)")
+        for f in arbs[:10]:
+            a = f["arb_info"]
             lines.append(
                 f"- **[{f['league']} · {f['date']}]** {f['team_a']} {f['score']} {f['team_b']} → "
-                f"**{f['pick']}** (Consensus {f['prob']*100:.1f}% | Mkt {f['market_prob']*100:.1f}%{p_str}{inj_str})"
+                f"**+{a['roi_pct']:.2f}% GUARANTEED** (Implied {a['inv_sum_pct']:.2f}%) | "
+                f"Per $100: **${a['stake_a']:.2f}** on {f['team_a']} ({a['book_a']} @ {a['best_dec_a']:.3f}) + "
+                f"**${a['stake_b']:.2f}** on {f['team_b']} ({a['book_b']} @ {a['best_dec_b']:.3f}) → +${a['profit']:.2f}"
             )
     if values:
-        lines.append("\n#### 🎯 Cleanest Sharp Value (+EV, 0 Out, No Traps)")
+        lines.append("\n#### 🎯 Cleanest Positive-EV Value (⅛-Kelly ≤2% Safe Stake, 0 Out)")
         for f in values[:10]:
             lines.append(
                 f"- **[{f['league']} · {f['date']}]** {f['team_a']} {f['score']} {f['team_b']} → "
-                f"**{f['pick']}** ({f['prob']*100:.1f}% vs Mkt {f['market_prob']*100:.1f}%, **+{f['ev_pct']:.1f}% EV**, ¼-Kelly {f['kelly_pct']:.1f}%)"
+                f"**{f['pick']}** ({f['prob']*100:.1f}% vs Mkt {f['market_prob']*100:.1f}%, **+{f['ev_pct']:.1f}% EV**, ⅛-Kelly {f['kelly_pct']:.2f}%)"
+            )
+    if locks:
+        lines.append("\n#### 🏆 High-Win-Rate Consensus Favorites (Model + Market + FPI/BPI Agree)")
+        for f in locks[:12]:
+            p_str = f" | FPI/BPI {f['pred_prob']*100:.1f}%" if f.get("pred_prob") is not None else ""
+            inj_str = f" | Out:{f['inj_out']}" if f.get("inj_out") else ""
+            juice_warn = ""
+            if f.get("ev_pct") is not None and f["ev_pct"] < 0 and (f.get("market_prob") or 0) >= 0.70:
+                juice_warn = " (⚠️ -EV juice — pass straight or live-hedge)"
+            lines.append(
+                f"- **[{f['league']} · {f['date']}]** {f['team_a']} {f['score']} {f['team_b']} → "
+                f"**{f['pick']}** (Consensus {f['prob']*100:.1f}% | Mkt {f['market_prob']*100:.1f}%{p_str}{inj_str}){juice_warn}"
             )
     if traps:
         lines.append("\n#### ⚠️ Filtered Traps / Outliers (Do NOT blindly bet)")
@@ -1212,7 +1335,7 @@ def send_discord(text: str):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="EdgeOS v4.1 24/7 Max-Accuracy Quant Scanner")
+    parser = argparse.ArgumentParser(description="EdgeOS v4.2 24/7 Loss-Prevention, Arbitrage & Quant Scanner")
     parser.add_argument("--min-conf", type=float, default=0.65, help="Min model win prob for Strong Pick (default 0.65)")
     parser.add_argument("--min-ev", type=float, default=4.0, help="Min EV%% for Value Edge alert (default 4.0)")
     parser.add_argument("--state-file", default=os.path.join(os.path.dirname(__file__), ".edgeos_state.json"))
