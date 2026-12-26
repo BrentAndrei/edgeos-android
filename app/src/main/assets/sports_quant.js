@@ -1007,6 +1007,46 @@
     return { spread: spread, total: total };
   }
 
+  function evaluateParlay(legs, stake) {
+    const st = Math.max(1, Number(stake) || 100);
+    const valid = (Array.isArray(legs) ? legs : []).map(function (lg) {
+      const dec = parseOddsToDecimal(lg.odds);
+      const rawP = Number(lg.trueProb);
+      const p = (isFinite(rawP) && rawP > 1 && rawP < 100) ? (rawP / 100) : ((isFinite(rawP) && rawP > 0.01 && rawP < 0.99) ? rawP : null);
+      if (!dec || dec <= 1.01) return null;
+      const impliedP = 1 / dec;
+      return { dec: dec, trueP: p !== null ? p : Math.max(0.02, impliedP * 0.955), impliedP: impliedP };
+    }).filter(Boolean);
+
+    if (valid.length < 2) return null;
+    let combinedDec = 1.0;
+    let combinedTrueP = 1.0;
+    let combinedImpliedP = 1.0;
+    valid.forEach(function (v) {
+      combinedDec *= v.dec;
+      combinedTrueP *= v.trueP;
+      combinedImpliedP *= v.impliedP;
+    });
+    const evPct = ((combinedTrueP * combinedDec) - 1.0) * 100.0;
+    const fairDec = 1.0 / Math.max(0.0001, combinedTrueP);
+    const payout = st * combinedDec;
+    const isTrap = evPct < 0;
+    return {
+      legCount: valid.length,
+      combinedDec: Math.round(combinedDec * 100) / 100,
+      fairDec: Math.round(fairDec * 100) / 100,
+      hitProbPct: Math.round(combinedTrueP * 10000) / 100,
+      breakevenPct: Math.round(combinedImpliedP * 10000) / 100,
+      evPct: Math.round(evPct * 10) / 10,
+      payout: Math.round(payout * 100) / 100,
+      netProfit: Math.round((payout - st) * 100) / 100,
+      isTrap: isTrap,
+      verdict: isTrap
+        ? ('PARLAY TRAP (' + evPct.toFixed(1) + '% EV): ' + valid.length + ' legs compound house vig — bet singles instead.')
+        : ('+EV COMBO (+' + evPct.toFixed(1) + '% EV): Fair odds ' + fairDec.toFixed(2) + 'x vs Book ' + combinedDec.toFixed(2) + 'x (keep stake tiny <=0.5%!).')
+    };
+  }
+
   global.EdgeOSSportsQuant = {
     syncEspnStandings: syncEspnStandings,
     lookupTeamStanding: lookupTeamStanding,
@@ -1021,6 +1061,7 @@
     applyTrainedSportsCalibration: applyTrainedSportsCalibration,
     getTrainedMarketBlend: getTrainedMarketBlend,
     evaluateSpreadAndTotal: evaluateSpreadAndTotal,
+    evaluateParlay: evaluateParlay,
     powerDeVig2: powerDeVig2,
     powerDeVig3Way: powerDeVig3Way,
     parseEspnOdds: parseEspnOdds,

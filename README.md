@@ -1,25 +1,23 @@
-# EdgeOS v6.0 — Pro Quant Suite, Walk-Forward ML & Loss-Prevention App
+# EdgeOS v6.1 — Auto-CLV, PH Mode, Pro Quant & Loss-Prevention App
 
-EdgeOS (`com.edgeos.app`) combines a dark-mode Android WebView quant dashboard (**TailEdge Sports**, **League of Legends**, and **ClutchEdge Esports**) with walk-forward trained ML weights, weekly automated retraining, a native background `WorkManager` scanner, and an external 24/7 Python monitor.
+EdgeOS (`com.edgeos.app`) combines a dark-mode Android WebView quant dashboard (**TailEdge Sports**, **League of Legends**, and **ClutchEdge Esports**) with walk-forward trained ML weights, hands-free Auto-Grading & Auto-CLV, weekly automated retraining, and a 24/7 Surebet/Steam radar.
 
-## What's New in v6.0 (Pro Quant Suite)
-- **NHL Starting Goalie GSAA, Live Soccer `xG` & Red Cards**: Parses ESPN `/summary` starting goalies (`savePct` regressed to `0.903` → Goals Saved Above Average) and live Soccer boxscore `shotsOnTarget` / `totalShots` / `wonCorners` / `redCards` to adjust Skellam-Poisson rates in real time.
-- **Outdoor Weather, High-Altitude & 3-in-4 Fatigue**: Detects dome vs. outdoor stadiums, penalizes outdoor wind (`>= 15 mph`) / rain / freezing totals, adds Denver/Salt Lake altitude home adjustments, and flags NBA/NHL **3-games-in-4-nights** fatigue alongside B2B rest.
-- **Calibrated Spread (ATS) & Totals (Over/Under) Edge Engine**: Uses empirically measured DraftKings residual sigmas (`NBA spreadSigma=15.18 / totalSigma=17.34`, `NFL spreadSigma=11.44 / totalSigma=13.57`) to flag `>= 55.5%` (`+EV` at `-110`) ATS and O/U plays right on match cards.
-- **2,216-Pair Dota 2 Pro Hero Counter-Pick Matrix**: Trained via Empirical Bayes shrinkage from OpenDota matchups across the top 55 meta heroes (`automation/train_edgeos_v6_extras.py`), integrated directly into the 5v5 Draft Analyzer.
-- **CS2 & VALORANT Live MR12 Round + Economy DP**: Exact Markov DP first-to-13 (+ OT at 12–12, automatic halftime side swap at round 12) win probability calculator factoring map CT/DEF bias and buy economy (`Full vs Eco`).
-- **Automated Weekly Self-Retraining**: `.github/workflows/weekly-retrain.yml` runs every Monday (09:00 UTC) to re-train walk-forward ML weights and refresh the counter-pick matrix automatically.
-- **Full v5.0 ML & v4.2 Bankroll Shield Preserved**: Walk-forward trained on `3,951` real games (`+2.69%` OOS Brier gain), Star-Player Injury Impact, Multi-Sport/Multi-Book Cross-Book Arbitrage, Live Profit-Lock Hedge calculator, Daily Stop-Loss %, Tilt Lock, ⅛-Kelly (`<= 2%` cap), and `-EV` juice warnings.
+## What's New in v6.1
+- **Fully Automatic Ticket Grading & Auto-CLV**: Automatically snapshots closing de-vigged odds right before kickoff (`<= 25m` / live) and auto-settles `OPEN` tracked picks as `AUTO WIN` / `AUTO LOSS` from final scores across ESPN, BO3.gg, Riot, and OpenDota.
+- **Philippines Mode (`₱ PHP` + `PHT` Manila Clock)**: Displays bankroll, stakes, and calculator payouts in `₱ PHP` (1-tap toggle to `$ USD`) and formats all match start times in `Asia/Manila` (`PHT`).
+- **Parlay Vig & Trap Detector**: 3rd tab inside the Loss-Prevention Calculator exposing compounded sportsbook vig across 2–4 legs (`PARLAY TRAP` vs. `+EV COMBO`).
+- **30-Minute Surebet & Sharp Steam Alert Radar**: `.github/workflows/live-alerts.yml` automatically scans for cross-book arbs and clean `+EV` plays and sends Telegram/Discord alerts when secrets are configured.
+- **Full v6.0 Pro Quant & v4.2 Bankroll Shield Preserved**: Walk-forward ML trained on `3,951` real games (`+2.69%` OOS Brier gain), NHL Starting Goalie GSAA, Live Soccer `xG` + red cards, Outdoor Weather/Altitude/3-in-4 fatigue, Calibrated Spread (ATS) & Totals (O/U) edges, `2,216`-pair Dota 2 Hero Counter-Pick Matrix, CS2/VALORANT Live MR12 Round DP, Weekly Auto-Retrain, Live Hedge/Arb calculator, Daily Stop-Loss %, and Tilt Lock.
 
-## Training, Building & Running
+## Training, Testing & Building
 ```bash
+# Run 100-trial stress test & verification suite
+node automation/stress_test_v61.js
+
 # Re-train walk-forward ML weights & v6.0 counter-matrix/totals sigmas
 python3 automation/train_edgeos_v5.py && python3 automation/train_edgeos_v6_extras.py
 
 # Local APK build
 ANDROID_HOME=/opt/android-sdk gradle assembleDebug --no-daemon
-
-# Live scan (Guaranteed Arbs, Clean +EV Value, Consensus Favorites, Filtered Traps)
-python3 automation/edgeos_monitor.py --digest
 ```
-Push to `main` to trigger **Build EdgeOS Android APK** (`.github/workflows/build-apk.yml`) and publish `EdgeOS-v6.0-ProQuant-debug.apk` to GitHub Release `v6.0`.
+Push to `main` to trigger **Build EdgeOS Android APK** (`.github/workflows/build-apk.yml`) and publish `EdgeOS-v6.1-ProPH-debug.apk` to GitHub Release `v6.1`.

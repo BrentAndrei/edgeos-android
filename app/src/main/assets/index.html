@@ -342,7 +342,23 @@
             <input id="maxStreakInput" type="number" min="2" max="10" step="1" value="3" class="w-full bg-black border border-white/15 rounded-xl px-2.5 py-1.5 text-xs text-white font-mono-num" />
           </div>
         </div>
-        <p class="text-[10px] text-gray-400">Loss-prevention shield auto-locks new tracked picks if today&apos;s drawdown hits your stop-loss or you hit consecutive losses, and caps stakes with uncertainty-adjusted &frac18;-Kelly.</p>
+        <div class="grid grid-cols-2 gap-2 pt-1 border-t border-white/10">
+          <div>
+            <label for="currencySelect" class="block text-[10px] font-bold text-cyan-300 mb-1">Currency Display</label>
+            <select id="currencySelect" class="w-full bg-black border border-white/15 rounded-xl px-2.5 py-1.5 text-xs text-white">
+              <option value="PHP" selected>&#8369; PHP (Philippine Peso)</option>
+              <option value="USD">$ USD (US Dollar)</option>
+            </select>
+          </div>
+          <div>
+            <label for="tzModeSelect" class="block text-[10px] font-bold text-cyan-300 mb-1">Match Kickoff Clock</label>
+            <select id="tzModeSelect" class="w-full bg-black border border-white/15 rounded-xl px-2.5 py-1.5 text-xs text-white">
+              <option value="PHT" selected>PHT (Manila UTC+8)</option>
+              <option value="LOCAL">Device Local Time</option>
+            </select>
+          </div>
+        </div>
+        <p class="text-[10px] text-gray-400">Loss-prevention shield auto-locks new tracked picks if today&apos;s drawdown hits your stop-loss or you hit consecutive losses, caps stakes with uncertainty-adjusted &frac18;-Kelly, and auto-grades finished tickets with Auto-CLV.</p>
       </div>
 
       <!-- ML v5.0 Walk-Forward Training Proof -->
@@ -497,14 +513,15 @@
         <button id="closeHedgeModalBtn" type="button" class="w-8 h-8 rounded-full bg-white/10 text-gray-300 flex items-center justify-center font-bold shrink-0">&times;</button>
       </div>
 
-      <div class="grid grid-cols-2 gap-1.5 bg-black/70 p-1 rounded-2xl border border-white/10 text-xs">
-        <button id="hedgeModeLiveBtn" type="button" class="m3-ripple py-2 rounded-xl font-black bg-emerald-500 text-black">Live Profit Hedge</button>
+      <div class="grid grid-cols-3 gap-1 bg-black/70 p-1 rounded-2xl border border-white/10 text-[11px]">
+        <button id="hedgeModeLiveBtn" type="button" class="m3-ripple py-2 rounded-xl font-black bg-emerald-500 text-black">Live Hedge</button>
         <button id="hedgeModeArbBtn" type="button" class="m3-ripple py-2 rounded-xl font-bold text-gray-300">Cross-Book Arb</button>
+        <button id="hedgeModeParlayBtn" type="button" class="m3-ripple py-2 rounded-xl font-bold text-gray-300">Parlay Trap</button>
       </div>
 
       <!-- Mode 1: Live Hedge / Lock Profit -->
       <div id="hedgeLivePane" class="space-y-2.5 text-xs">
-        <p class="text-[11px] text-gray-400">When your pregame pick takes a live lead, hedge the opponent at higher live odds to lock guaranteed green profit or a $0-risk free roll.</p>
+        <p class="text-[11px] text-gray-400">When your pregame pick takes a live lead, hedge the opponent at higher live odds to lock guaranteed green profit or a 0-risk free roll.</p>
         <div class="grid grid-cols-3 gap-2">
           <div>
             <label for="hOrigStake" class="block text-[10px] text-gray-400 font-bold mb-1">Original Stake</label>
@@ -540,6 +557,54 @@
           </div>
         </div>
         <div id="hedgeArbOut" class="rounded-2xl bg-black/70 border border-white/10 p-3 space-y-1.5 text-[11px]"></div>
+      </div>
+
+      <!-- Mode 3: Parlay Vig & Trap Detector -->
+      <div id="hedgeParlayPane" class="hidden space-y-2.5 text-xs">
+        <p class="text-[11px] text-gray-400">Exposes compounded sportsbook vig across 2&ndash;4 parlay legs. Enter Decimal or American odds + your EdgeOS Model Win % (optional).</p>
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label for="pStake" class="block text-[10px] text-gray-400 font-bold mb-1">Parlay Stake</label>
+            <input id="pStake" type="number" min="1" step="10" value="100" class="w-full bg-black border border-white/15 rounded-xl px-2.5 py-1.5 text-white font-mono-num" />
+          </div>
+          <div>
+            <label for="pLeg1Odds" class="block text-[10px] text-gray-400 font-bold mb-1">Leg 1 Odds</label>
+            <input id="pLeg1Odds" type="text" value="1.85" class="w-full bg-black border border-white/15 rounded-xl px-2.5 py-1.5 text-white font-mono-num" />
+          </div>
+          <div>
+            <label for="pLeg1Prob" class="block text-[10px] text-gray-400 font-bold mb-1">Leg 1 Win %</label>
+            <input id="pLeg1Prob" type="number" min="1" max="99" value="53" class="w-full bg-black border border-white/15 rounded-xl px-2.5 py-1.5 text-white font-mono-num" />
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label for="pLeg2Odds" class="block text-[10px] text-gray-400 font-bold mb-1">Leg 2 Odds</label>
+            <input id="pLeg2Odds" type="text" value="1.85" class="w-full bg-black border border-white/15 rounded-xl px-2.5 py-1.5 text-white font-mono-num" />
+          </div>
+          <div>
+            <label for="pLeg2Prob" class="block text-[10px] text-gray-400 font-bold mb-1">Leg 2 Win %</label>
+            <input id="pLeg2Prob" type="number" min="1" max="99" value="53" class="w-full bg-black border border-white/15 rounded-xl px-2.5 py-1.5 text-white font-mono-num" />
+          </div>
+          <div>
+            <label for="pLeg3Odds" class="block text-[10px] text-gray-400 font-bold mb-1">Leg 3 Odds (opt)</label>
+            <input id="pLeg3Odds" type="text" value="1.85" placeholder="blank = 2-leg" class="w-full bg-black border border-white/15 rounded-xl px-2.5 py-1.5 text-white font-mono-num" />
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label for="pLeg3Prob" class="block text-[10px] text-gray-400 font-bold mb-1">Leg 3 Win %</label>
+            <input id="pLeg3Prob" type="number" min="1" max="99" value="52" class="w-full bg-black border border-white/15 rounded-xl px-2.5 py-1.5 text-white font-mono-num" />
+          </div>
+          <div>
+            <label for="pLeg4Odds" class="block text-[10px] text-gray-400 font-bold mb-1">Leg 4 Odds (opt)</label>
+            <input id="pLeg4Odds" type="text" value="" placeholder="blank = off" class="w-full bg-black border border-white/15 rounded-xl px-2.5 py-1.5 text-white font-mono-num" />
+          </div>
+          <div>
+            <label for="pLeg4Prob" class="block text-[10px] text-gray-400 font-bold mb-1">Leg 4 Win %</label>
+            <input id="pLeg4Prob" type="number" min="1" max="99" value="" placeholder="opt" class="w-full bg-black border border-white/15 rounded-xl px-2.5 py-1.5 text-white font-mono-num" />
+          </div>
+        </div>
+        <div id="hedgeParlayOut" class="rounded-2xl bg-black/70 border border-white/10 p-3 space-y-1.5 text-[11px]"></div>
       </div>
     </div>
   </div>
@@ -639,6 +704,8 @@
         picksFilter: 'ALL',
         ensembleMode: readStore('edgeos_ensemble_mode_v41', 'sharp'), // 'sharp' | 'pure'
         bankroll: readStore('edgeos_bankroll', 1000),
+        currency: readStore('edgeos_currency', 'PHP'), // 'PHP' | 'USD'
+        tzMode: readStore('edgeos_tz_mode', 'PHT'), // 'PHT' | 'LOCAL'
         dailyStopPct: readStore('edgeos_daily_stop_pct', 5),
         maxBetPct: readStore('edgeos_max_bet_pct', 2),
         maxLossStreak: readStore('edgeos_max_loss_streak', 3),
@@ -2876,8 +2943,70 @@
         state.lastSync = new Date();
         state.loading = false;
         if (icon) icon.classList.remove('animate-spin');
+        autoGradeAndSnapshotPicks();
         checkAndDispatchAlerts();
         renderAll();
+      }
+
+      function curSym() {
+        return state.currency === 'PHP' ? '\u20B1' : '$';
+      }
+
+      // Automatic Ticket Grading & Auto-CLV Closing-Line Snapshotting (v6.1)
+      function autoGradeAndSnapshotPicks() {
+        if (!Array.isArray(state.picks) || !state.picks.length) return;
+        const allActive = [].concat(state.sportsMatches, state.lolMatches, state.esportsMatches);
+        const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        let changed = false;
+        let autoGradedCount = 0;
+
+        state.picks.forEach(function(p) {
+          if (p.result !== 'OPEN') return;
+
+          // 1. Auto-CLV Closing-Line Snapshot when kickoff <= 25m or match is live
+          const liveHit = allActive.find(m => m.id === p.matchId || (norm(m.teamA + 'vs' + m.teamB) === norm(p.matchup)));
+          if (liveHit && liveHit.rawMarketA && liveHit.rawMarketB) {
+            const minsToStart = liveHit.startTime ? ((new Date(liveHit.startTime).getTime() - Date.now()) / 60000) : 999;
+            if (liveHit.isLive || minsToStart <= 25) {
+              const dv = powerDeVig(liveHit.rawMarketA, liveHit.rawMarketB);
+              if (dv) {
+                const pickIsA = norm(p.pickTeam) === norm(liveHit.teamA) || norm(liveHit.teamA).includes(norm(p.pickTeam));
+                const closeP = pickIsA ? dv.a : dv.b;
+                if (!p.closingProb && closeP > 0.01 && closeP < 0.99) {
+                  p.closingProb = Math.round(closeP * 1000) / 1000;
+                  p.autoClv = true;
+                  changed = true;
+                }
+              }
+            }
+          }
+
+          // 2. Auto-Grade WIN / LOSS from verified finished games
+          const finHit = (state.finishedGames || []).find(g => {
+            if (g.id && g.id === p.matchId) return true;
+            const pNorm = norm(p.matchup);
+            const gA = norm(g.teamA), gB = norm(g.teamB);
+            return gA.length >= 3 && gB.length >= 3 && pNorm.includes(gA) && pNorm.includes(gB);
+          });
+          if (finHit && typeof finHit.scoreA === 'number' && typeof finHit.scoreB === 'number' && finHit.scoreA !== finHit.scoreB) {
+            const winner = finHit.scoreA > finHit.scoreB ? finHit.teamA : finHit.teamB;
+            const won = norm(winner) === norm(p.pickTeam) || norm(winner).includes(norm(p.pickTeam)) || norm(p.pickTeam).includes(norm(winner));
+            p.result = won ? 'WIN' : 'LOSS';
+            p.gradedAt = new Date().toISOString();
+            p.autoGraded = true;
+            p.finalScore = finHit.scoreA + '-' + finHit.scoreB;
+            autoGradedCount++;
+            changed = true;
+          }
+        });
+
+        if (changed) {
+          writeStore('edgeos_picks_v1', state.picks);
+          if (autoGradedCount > 0) {
+            showToast('Auto-graded ' + autoGradedCount + ' finished ticket' + (autoGradedCount > 1 ? 's' : '') + '!');
+            sendPushAlert('EdgeOS Auto-Grade', autoGradedCount + ' tracked ticket(s) settled automatically from final scores.', null);
+          }
+        }
       }
 
       // =========================================================================
@@ -2888,7 +3017,9 @@
         try {
           const d = new Date(iso);
           if (isNaN(d.getTime())) return 'Date TBA';
-          return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+          const opts = { month: 'short', day: 'numeric' };
+          if (state.tzMode === 'PHT') opts.timeZone = 'Asia/Manila';
+          return d.toLocaleDateString([], opts);
         } catch (e) { return 'Date TBA'; }
       }
 
@@ -2897,7 +3028,12 @@
         try {
           const d = new Date(iso);
           if (isNaN(d.getTime())) return 'Date TBA';
-          return d.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+          const opts = { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' };
+          if (state.tzMode === 'PHT') {
+            opts.timeZone = 'Asia/Manila';
+            return d.toLocaleString([], opts) + ' PHT';
+          }
+          return d.toLocaleString([], opts);
         } catch (e) { return 'Date TBA'; }
       }
 
@@ -3525,7 +3661,7 @@
 
         const curPaperBr = baseBr + paperNet;
         const brEl = document.getElementById('kpiPaperBankroll');
-        brEl.textContent = '$' + Math.round(curPaperBr).toLocaleString();
+        brEl.textContent = curSym() + Math.round(curPaperBr).toLocaleString();
         brEl.className = 'text-lg font-black font-mono-num mt-0.5 ' + (paperNet >= 0 ? 'text-emerald-400' : 'text-rose-400');
 
         const avgClv = clvCount ? (clvSum / clvCount) : null;
@@ -3582,31 +3718,31 @@
 
         const listEl = document.getElementById('picksList');
         if (!visible.length) {
-          listEl.innerHTML = '<div class="card-surface rounded-3xl p-6 text-center text-xs text-gray-400">No tracked paper tickets yet. Tap <strong>Track Pick</strong> on any Sports, LoL, or Esports match to log model vs market odds and measure real CLV &amp; Brier accuracy.</div>';
+          listEl.innerHTML = '<div class="card-surface rounded-3xl p-6 text-center text-xs text-gray-400">No tracked paper tickets yet. Tap <strong>Track Pick</strong> on any Sports, LoL, or Esports match — EdgeOS v6.1 auto-snapshots Closing CLV &amp; auto-grades WIN/LOSS when final!</div>';
           return;
         }
 
         listEl.innerHTML = visible.map(p => {
           const pill = p.result === 'WIN'
-            ? '<span class="px-2 py-0.5 rounded-full bg-emerald-500 text-black text-[10px] font-black">REAL WIN</span>'
+            ? '<span class="px-2 py-0.5 rounded-full bg-emerald-500 text-black text-[10px] font-black">' + (p.autoGraded ? 'AUTO WIN' : 'REAL WIN') + '</span>'
             : (p.result === 'LOSS'
-              ? '<span class="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black">REAL LOSS</span>'
+              ? '<span class="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black">' + (p.autoGraded ? 'AUTO LOSS' : 'REAL LOSS') + '</span>'
               : '<span class="px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 text-[10px] font-black">PAPER OPEN</span>');
           const clv = (p.marketProb && p.closingProb) ? ((p.closingProb - p.marketProb) * 100) : null;
           const clvBadge = clv !== null
-            ? ('<span class="px-1.5 py-0.5 rounded text-[10px] font-mono-num font-bold ' + (clv >= 0 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300') + '">CLV ' + (clv >= 0 ? '+' : '') + clv.toFixed(1) + '%</span>')
+            ? ('<span class="px-1.5 py-0.5 rounded text-[10px] font-mono-num font-bold ' + (clv >= 0 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300') + '">' + (p.autoClv ? 'AUTO ' : '') + 'CLV ' + (clv >= 0 ? '+' : '') + clv.toFixed(1) + '%</span>')
             : '';
 
           return (
             '<div class="card-surface rounded-2xl p-3.5 space-y-2.5">' +
               '<div class="flex items-center justify-between gap-2">' +
-                '<div class="text-[11px] font-bold text-gray-400 truncate">' + esc(p.league) + ' &bull; ' + esc(p.matchup) + '</div>' +
+                '<div class="text-[11px] font-bold text-gray-400 truncate">' + esc(p.league) + ' &bull; ' + esc(p.matchup) + (p.finalScore ? (' (' + esc(p.finalScore) + ')') : '') + '</div>' +
                 '<div class="flex items-center gap-1.5 shrink-0">' + clvBadge + pill + '</div>' +
               '</div>' +
               '<div class="flex items-center justify-between gap-2">' +
                 '<div>' +
                   '<div class="text-sm font-black text-white">' + esc(p.pickTeam) + ' TO WIN</div>' +
-                  '<div class="text-[10px] text-gray-400 font-mono-num">Paper Stake: $' + (p.paperStake || 10) + (p.marketProb ? (' · Open Mkt: ' + (p.marketProb * 100).toFixed(1) + '%') : '') + (p.closingProb ? (' → Close: ' + (p.closingProb * 100).toFixed(1) + '%') : '') + '</div>' +
+                  '<div class="text-[10px] text-gray-400 font-mono-num">Paper Stake: ' + curSym() + (p.paperStake || 10) + (p.marketProb ? (' · Open Mkt: ' + (p.marketProb * 100).toFixed(1) + '%') : '') + (p.closingProb ? (' → Close: ' + (p.closingProb * 100).toFixed(1) + '%') : '') + '</div>' +
                 '</div>' +
                 '<div class="text-xs font-mono-num text-emerald-300 font-bold shrink-0">' + (p.predProb * 100).toFixed(1) + '% model</div>' +
               '</div>' +
@@ -3614,7 +3750,7 @@
                 '<div class="space-y-2 pt-1">' +
                   '<div class="grid grid-cols-2 gap-2 text-[10px]">' +
                     '<label class="block"><span class="text-gray-400">Open Market %</span><input type="number" min="1" max="99" step="0.5" placeholder="e.g. 52" value="' + (p.marketProb ? (p.marketProb * 100).toFixed(1) : '') + '" data-pick-open-mkt="' + esc(p.id) + '" class="mt-0.5 w-full bg-black border border-white/15 rounded-lg px-2 py-1 text-white font-mono-num" /></label>' +
-                    '<label class="block"><span class="text-gray-400">Closing Market % (CLV)</span><input type="number" min="1" max="99" step="0.5" placeholder="e.g. 58" value="' + (p.closingProb ? (p.closingProb * 100).toFixed(1) : '') + '" data-pick-close-mkt="' + esc(p.id) + '" class="mt-0.5 w-full bg-black border border-white/15 rounded-lg px-2 py-1 text-white font-mono-num" /></label>' +
+                    '<label class="block"><span class="text-gray-400">Closing Market % (CLV)</span><input type="number" min="1" max="99" step="0.5" placeholder="auto at kickoff" value="' + (p.closingProb ? (p.closingProb * 100).toFixed(1) : '') + '" data-pick-close-mkt="' + esc(p.id) + '" class="mt-0.5 w-full bg-black border border-white/15 rounded-lg px-2 py-1 text-white font-mono-num" /></label>' +
                   '</div>' +
                   '<button type="button" data-hedge-pick="' + esc(p.id) + '" class="m3-ripple w-full py-1.5 rounded-xl bg-cyan-500/15 border border-cyan-400/35 text-cyan-300 text-[11px] font-black">&#128737; Live Hedge / Lock Profit Calculator</button>' +
                   '<div class="grid grid-cols-2 gap-2">' +
@@ -3655,6 +3791,10 @@
         if (mbEl) mbEl.value = state.maxBetPct;
         const msEl = document.getElementById('maxStreakInput');
         if (msEl) msEl.value = state.maxLossStreak;
+        const curEl = document.getElementById('currencySelect');
+        if (curEl) curEl.value = state.currency;
+        const tzEl = document.getElementById('tzModeSelect');
+        if (tzEl) tzEl.value = state.tzMode;
 
         const proofBox = document.getElementById('mlTrainingProofBox');
         if (proofBox && window.EdgeOSTrainedV5 && window.EdgeOSTrainedV5.summary) {
@@ -4214,23 +4354,45 @@
         renderAll();
       });
 
-      // Loss-Prevention Modal: Live Profit Hedge & Cross-Book Arbitrage Calculator
+      const curSel = document.getElementById('currencySelect');
+      if (curSel) curSel.addEventListener('change', function(e) {
+        state.currency = e.target.value === 'USD' ? 'USD' : 'PHP';
+        writeStore('edgeos_currency', state.currency);
+        showToast('Currency set to ' + (state.currency === 'PHP' ? '\u20B1 PHP' : '$ USD'));
+        renderAll();
+      });
+      const tzSel = document.getElementById('tzModeSelect');
+      if (tzSel) tzSel.addEventListener('change', function(e) {
+        state.tzMode = e.target.value === 'LOCAL' ? 'LOCAL' : 'PHT';
+        writeStore('edgeos_tz_mode', state.tzMode);
+        showToast('Kickoff clock set to ' + (state.tzMode === 'PHT' ? 'Manila (PHT)' : 'Device Local'));
+        renderAll();
+      });
+
+      // Loss-Prevention Modal: Live Profit Hedge, Cross-Book Arb & Parlay Trap Detector
       function setHedgeMode(mode) {
-        const isArb = mode === 'arb';
+        const m = (mode === 'arb' || mode === 'parlay') ? mode : 'live';
         const livePane = document.getElementById('hedgeLivePane');
         const arbPane = document.getElementById('hedgeArbPane');
+        const parPane = document.getElementById('hedgeParlayPane');
         const liveBtn = document.getElementById('hedgeModeLiveBtn');
         const arbBtn = document.getElementById('hedgeModeArbBtn');
+        const parBtn = document.getElementById('hedgeModeParlayBtn');
         if (!livePane || !arbPane) return;
-        livePane.classList.toggle('hidden', isArb);
-        arbPane.classList.toggle('hidden', !isArb);
-        liveBtn.className = 'm3-ripple py-2 rounded-xl ' + (!isArb ? 'font-black bg-emerald-500 text-black' : 'font-bold text-gray-300');
-        arbBtn.className = 'm3-ripple py-2 rounded-xl ' + (isArb ? 'font-black bg-emerald-500 text-black' : 'font-bold text-gray-300');
-        if (isArb) updateArbCalc(); else updateHedgeCalc();
+        livePane.classList.toggle('hidden', m !== 'live');
+        arbPane.classList.toggle('hidden', m !== 'arb');
+        if (parPane) parPane.classList.toggle('hidden', m !== 'parlay');
+        liveBtn.className = 'm3-ripple py-2 rounded-xl ' + (m === 'live' ? 'font-black bg-emerald-500 text-black' : 'font-bold text-gray-300');
+        arbBtn.className = 'm3-ripple py-2 rounded-xl ' + (m === 'arb' ? 'font-black bg-emerald-500 text-black' : 'font-bold text-gray-300');
+        if (parBtn) parBtn.className = 'm3-ripple py-2 rounded-xl ' + (m === 'parlay' ? 'font-black bg-emerald-500 text-black' : 'font-bold text-gray-300');
+        if (m === 'arb') updateArbCalc();
+        else if (m === 'parlay') updateParlayCalc();
+        else updateHedgeCalc();
       }
       function updateHedgeCalc() {
         const out = document.getElementById('hedgeLiveOut');
         if (!out || !SQ) return;
+        const cs = curSym();
         const stake = Number(document.getElementById('hOrigStake').value);
         const d1 = SQ.parseOddsToDecimal(document.getElementById('hOrigOdds').value);
         const d2 = SQ.parseOddsToDecimal(document.getElementById('hOppOdds').value);
@@ -4244,15 +4406,16 @@
         out.innerHTML =
           '<div class="flex justify-between gap-2"><span class="text-gray-400">Parsed Decimal Odds:</span><span class="font-mono-num text-white">' + d1.toFixed(2) + 'x vs ' + d2.toFixed(2) + 'x</span></div>' +
           '<div class="pt-1.5 border-t border-white/10 font-black ' + eqCol + '">' + (res.locksGreen ? '&#9989; Equal-Profit Lock (Guaranteed Green)' : '&#9888; Loss-Cut Hedge (Not in Profit Yet)') + '</div>' +
-          '<div class="flex justify-between gap-2"><span class="text-gray-400">Hedge Opponent Stake:</span><span class="font-mono-num font-black text-white">$' + res.equalHedgeStake.toFixed(2) + '</span></div>' +
-          '<div class="flex justify-between gap-2"><span class="text-gray-400">Net Profit (Either Winner):</span><span class="font-mono-num font-black ' + eqCol + '">' + (res.equalProfit >= 0 ? '+' : '') + '$' + res.equalProfit.toFixed(2) + ' (' + (res.equalRoiPct >= 0 ? '+' : '') + res.equalRoiPct.toFixed(2) + '%)</span></div>' +
-          '<div class="pt-1.5 border-t border-white/10 font-black ' + frCol + '">Free-Roll Hedge ($0 Loss If Opponent Wins)</div>' +
-          '<div class="flex justify-between gap-2"><span class="text-gray-400">Breakeven Hedge Stake:</span><span class="font-mono-num font-bold text-white">$' + res.freeRollStake.toFixed(2) + '</span></div>' +
-          '<div class="flex justify-between gap-2"><span class="text-gray-400">Profit If Original Pick Wins:</span><span class="font-mono-num font-bold ' + frCol + '">' + (res.freeRollOrigWinProfit >= 0 ? '+' : '') + '$' + res.freeRollOrigWinProfit.toFixed(2) + ' ($0 if opp wins)</span></div>';
+          '<div class="flex justify-between gap-2"><span class="text-gray-400">Hedge Opponent Stake:</span><span class="font-mono-num font-black text-white">' + cs + res.equalHedgeStake.toFixed(2) + '</span></div>' +
+          '<div class="flex justify-between gap-2"><span class="text-gray-400">Net Profit (Either Winner):</span><span class="font-mono-num font-black ' + eqCol + '">' + (res.equalProfit >= 0 ? '+' : '') + cs + res.equalProfit.toFixed(2) + ' (' + (res.equalRoiPct >= 0 ? '+' : '') + res.equalRoiPct.toFixed(2) + '%)</span></div>' +
+          '<div class="pt-1.5 border-t border-white/10 font-black ' + frCol + '">Free-Roll Hedge (' + cs + '0 Loss If Opponent Wins)</div>' +
+          '<div class="flex justify-between gap-2"><span class="text-gray-400">Breakeven Hedge Stake:</span><span class="font-mono-num font-bold text-white">' + cs + res.freeRollStake.toFixed(2) + '</span></div>' +
+          '<div class="flex justify-between gap-2"><span class="text-gray-400">Profit If Original Pick Wins:</span><span class="font-mono-num font-bold ' + frCol + '">' + (res.freeRollOrigWinProfit >= 0 ? '+' : '') + cs + res.freeRollOrigWinProfit.toFixed(2) + ' (' + cs + '0 if opp wins)</span></div>';
       }
       function updateArbCalc() {
         const out = document.getElementById('hedgeArbOut');
         if (!out || !SQ) return;
+        const cs = curSym();
         const tot = Number(document.getElementById('aTotalStake').value);
         const dA = SQ.parseOddsToDecimal(document.getElementById('aOddsA').value);
         const dB = SQ.parseOddsToDecimal(document.getElementById('aOddsB').value);
@@ -4264,11 +4427,34 @@
         const statusCol = res.isArb ? 'text-emerald-300' : 'text-rose-300';
         out.innerHTML =
           '<div class="font-black ' + statusCol + '">' + (res.isArb ? ('&#9889; GUARANTEED SUREBET (+' + res.roiPct.toFixed(2) + '% ROI)') : ('No Arb — Combined Implied ' + res.invSumPct.toFixed(2) + '% (Vig ' + (res.invSumPct - 100).toFixed(2) + '%)')) + '</div>' +
-          '<div class="flex justify-between gap-2"><span class="text-gray-400">Book A (' + dA.toFixed(3) + 'x) Stake:</span><span class="font-mono-num font-black text-white">$' + res.stakeA.toFixed(2) + '</span></div>' +
-          '<div class="flex justify-between gap-2"><span class="text-gray-400">Book B (' + dB.toFixed(3) + 'x) Stake:</span><span class="font-mono-num font-black text-white">$' + res.stakeB.toFixed(2) + '</span></div>' +
-          '<div class="flex justify-between gap-2"><span class="text-gray-400">Total Payout (Either Side):</span><span class="font-mono-num font-bold text-white">$' + res.payout.toFixed(2) + '</span></div>' +
-          '<div class="flex justify-between gap-2"><span class="text-gray-400">Guaranteed Net Profit:</span><span class="font-mono-num font-black ' + statusCol + '">' + (res.guaranteedProfit >= 0 ? '+' : '') + '$' + res.guaranteedProfit.toFixed(2) + '</span></div>' +
+          '<div class="flex justify-between gap-2"><span class="text-gray-400">Book A (' + dA.toFixed(3) + 'x) Stake:</span><span class="font-mono-num font-black text-white">' + cs + res.stakeA.toFixed(2) + '</span></div>' +
+          '<div class="flex justify-between gap-2"><span class="text-gray-400">Book B (' + dB.toFixed(3) + 'x) Stake:</span><span class="font-mono-num font-black text-white">' + cs + res.stakeB.toFixed(2) + '</span></div>' +
+          '<div class="flex justify-between gap-2"><span class="text-gray-400">Total Payout (Either Side):</span><span class="font-mono-num font-bold text-white">' + cs + res.payout.toFixed(2) + '</span></div>' +
+          '<div class="flex justify-between gap-2"><span class="text-gray-400">Guaranteed Net Profit:</span><span class="font-mono-num font-black ' + statusCol + '">' + (res.guaranteedProfit >= 0 ? '+' : '') + cs + res.guaranteedProfit.toFixed(2) + '</span></div>' +
           '<div class="text-[10px] text-gray-400 pt-1 border-t border-white/10">Check book fees, limits &amp; identical settlement rules (e.g. OT included) before placing both legs simultaneously.</div>';
+      }
+      function updateParlayCalc() {
+        const out = document.getElementById('hedgeParlayOut');
+        if (!out || !SQ || typeof SQ.evaluateParlay !== 'function') return;
+        const cs = curSym();
+        const st = Number(document.getElementById('pStake').value) || 100;
+        const legs = [1, 2, 3, 4].map(function(i) {
+          const oEl = document.getElementById('pLeg' + i + 'Odds');
+          const pEl = document.getElementById('pLeg' + i + 'Prob');
+          return { odds: oEl ? oEl.value.trim() : '', trueProb: pEl && pEl.value !== '' ? Number(pEl.value) : null };
+        }).filter(l => l.odds);
+        const res = SQ.evaluateParlay(legs, st);
+        if (!res) {
+          out.innerHTML = '<div class="text-rose-300 font-bold">Enter valid odds on at least 2 legs to evaluate parlay vig &amp; EV.</div>';
+          return;
+        }
+        const col = res.isTrap ? 'text-rose-300' : 'text-emerald-300';
+        out.innerHTML =
+          '<div class="font-black ' + col + '">' + (res.isTrap ? '&#9888; ' : '&#9989; ') + esc(res.verdict) + '</div>' +
+          '<div class="flex justify-between gap-2"><span class="text-gray-400">Combined Book Odds (' + res.legCount + ' legs):</span><span class="font-mono-num font-black text-white">' + res.combinedDec.toFixed(2) + 'x (Fair ' + res.fairDec.toFixed(2) + 'x)</span></div>' +
+          '<div class="flex justify-between gap-2"><span class="text-gray-400">True Hit Chance vs Breakeven:</span><span class="font-mono-num font-bold ' + col + '">' + res.hitProbPct.toFixed(2) + '% vs ' + res.breakevenPct.toFixed(2) + '%</span></div>' +
+          '<div class="flex justify-between gap-2"><span class="text-gray-400">Parlay EV %:</span><span class="font-mono-num font-black ' + col + '">' + (res.evPct >= 0 ? '+' : '') + res.evPct.toFixed(1) + '% EV</span></div>' +
+          '<div class="flex justify-between gap-2"><span class="text-gray-400">Payout If All ' + res.legCount + ' Hit:</span><span class="font-mono-num font-bold text-white">' + cs + res.payout.toFixed(2) + ' (+' + cs + res.netProfit.toFixed(2) + ')</span></div>';
       }
       function openHedgeModal(mode, prefill) {
         const modal = document.getElementById('hedgeModal');
@@ -4281,7 +4467,7 @@
           if (prefill.oddsA !== undefined) document.getElementById('aOddsA').value = prefill.oddsA;
           if (prefill.oddsB !== undefined) document.getElementById('aOddsB').value = prefill.oddsB;
         }
-        setHedgeMode(mode === 'arb' ? 'arb' : 'live');
+        setHedgeMode(mode === 'arb' ? 'arb' : (mode === 'parlay' ? 'parlay' : 'live'));
         modal.classList.remove('hidden');
         modal.classList.add('flex');
       }
@@ -4301,6 +4487,8 @@
       if (hmLiveBtn) hmLiveBtn.addEventListener('click', function() { setHedgeMode('live'); });
       const hmArbBtn = document.getElementById('hedgeModeArbBtn');
       if (hmArbBtn) hmArbBtn.addEventListener('click', function() { setHedgeMode('arb'); });
+      const hmParBtn = document.getElementById('hedgeModeParlayBtn');
+      if (hmParBtn) hmParBtn.addEventListener('click', function() { setHedgeMode('parlay'); });
       ['hOrigStake', 'hOrigOdds', 'hOppOdds'].forEach(function(id) {
         const el = document.getElementById(id);
         if (el) el.addEventListener('input', updateHedgeCalc);
@@ -4308,6 +4496,10 @@
       ['aTotalStake', 'aOddsA', 'aOddsB'].forEach(function(id) {
         const el = document.getElementById(id);
         if (el) el.addEventListener('input', updateArbCalc);
+      });
+      ['pStake', 'pLeg1Odds', 'pLeg1Prob', 'pLeg2Odds', 'pLeg2Prob', 'pLeg3Odds', 'pLeg3Prob', 'pLeg4Odds', 'pLeg4Prob'].forEach(function(id) {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('input', updateParlayCalc);
       });
 
       // Add Match Modal
