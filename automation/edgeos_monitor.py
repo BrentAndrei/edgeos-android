@@ -390,10 +390,74 @@ def names_roughly_match(a: str, b: str) -> bool:
     return ka == kb or ka in kb or kb in ka
 
 
+def load_trained_v5() -> dict:
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "trained_weights_v5.json")
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+TRAINED_V5 = load_trained_v5()
+
+
+def apply_trained_sports_cal(league: str, quant_pa: float, is_live: bool) -> float:
+    p = clamp_prob(quant_pa)
+    models = TRAINED_V5.get("models") or {}
+    if not models or is_live:
+        return p
+    key = "SOCCER" if league in SOCCER_LEAGUES else league.upper()
+    m = models.get(key)
+    if not m or not m.get("weights"):
+        return p
+    v4, v5 = m.get("v4_test") or {}, m.get("v5_test") or {}
+    if v5.get("brier", 1.0) > v4.get("brier", 0.0):
+        return p
+    w = m["weights"]
+    slope = w.get("platt_slope", 1.0)
+    intercept = w.get("platt_intercept", 0.0)
+    if not (0.25 < slope < 2.2) or abs(intercept) >= 0.7:
+        return p
+    z_in = logit(p)
+    z_out = 0.65 * (intercept + slope * z_in) + 0.35 * z_in
+    return clamp_prob(inv_logit(z_out))
+
+
+def get_trained_blend(league: str) -> float:
+    models = TRAINED_V5.get("models") or {}
+    key = "SOCCER" if league in SOCCER_LEAGUES else league.upper()
+    m = models.get(key)
+    if m and m.get("weights") and isinstance(m["weights"].get("opt_quant_w"), (int, float)):
+        return max(0.15, min(0.50, float(m["weights"]["opt_quant_w"])))
+    return 0.40
+
+
+def apply_trained_esports_cal(game: str, raw_pa: float, bo: int = 3) -> float:
+    p = clamp_prob(raw_pa)
+    models = TRAINED_V5.get("models") or {}
+    g = norm_game(game)
+    key = "DOTA2_BO3" if g == "DOTA2" else g
+    m = models.get(key)
+    if not m or not m.get("weights"):
+        return p
+    v4, v5 = m.get("v4_test") or {}, m.get("v5_test") or {}
+    if v5.get("brier", 1.0) > v4.get("brier", 0.0):
+        return p
+    w = m["weights"]
+    slope = w.get("glicko_slope", 1.0)
+    if not (0.25 < slope < 2.2):
+        return p
+    bo_mult = 1.12 if bo >= 5 else (1.04 if bo == 3 else 1.0)
+    z_raw = logit(p)
+    z_cal = slope * z_raw * (bo_mult if w.get("mode") == "residual" else 1.0)
+    return clamp_prob(inv_logit(0.70 * z_cal + 0.30 * z_raw))
+
+
 # ==================== HTTP & FETCHERS ====================
 
 def http_get_json(url: str, headers=None, timeout: int = 8):
-    req_headers = {"User-Agent": "EdgeOS-Monitor/4.2", "Accept": "application/json"}
+    req_headers = {"User-Agent": "EdgeOS-Monitor/5.0", "Accept": "application/json"}
     if headers:
         req_headers.update(headers)
     req = urllib.request.Request(url, headers=req_headers)
@@ -411,7 +475,7 @@ def http_post_json(url: str, payload: dict, timeout: int = 10) -> bool:
     req = urllib.request.Request(
         url,
         data=data,
-        headers={"Content-Type": "application/json", "User-Agent": "EdgeOS-Monitor/4.2"},
+        headers={"Content-Type": "application/json", "User-Agent": "EdgeOS-Monitor/5.0"},
         method="POST",
     )
     try:
@@ -422,9 +486,9 @@ def http_post_json(url: str, payload: dict, timeout: int = 10) -> bool:
 
 
 def fetch_polymarket_sports_2way() -> dict:
-    """Fetch active 2-way Polymarket moneyline markets for NBA/NFL/NHL for cross-book arb scanning."""
-    by_league = {"NBA": [], "NFL": [], "NHL": []}
-    tag_map = [("NBA", "nba"), ("NFL", "nfl"), ("NHL", "nhl")]
+    """Fetch active 2-way Polymarket moneyline markets across NBA/NFL/NHL/NCAAF/NCAAB/UFC for cross-book arb scanning."""
+    tag_map = [("NBA", "nba"), ("NFL", "nfl"), ("NHL", "nhl"), ("NCAAF", "cfb"), ("NCAAB", "ncaab"), ("UFC", "ufc")]
+    by_league = {lg: [] for lg, _ in tag_map}
     for lg, slug in tag_map:
         url = f"https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug={slug}&limit=50&order=volume24hr&ascending=false"
         data = http_get_json(url, timeout=7)
@@ -580,31 +644,67 @@ def fetch_espn_intel(sport_path: str, event_id: str) -> dict:
     except Exception:
         pass
 
+    leader_sets = {}
+    for blk in sm.get("leaders") or []:
+        tname = ((blk.get("team") or {}).get("displayName") or "").lower().strip()
+        if not tname:
+            continue
+        lset = set()
+        for cat in blk.get("leaders") or []:
+            for item in cat.get("leaders") or []:
+                nm = ((item.get("athlete") or {}).get("displayName") or "").lower().strip()
+                if nm:
+                    lset.add(nm)
+        leader_sets[tname] = lset
+
+    key_pos = {"QB", "G", "GK", "PG", "SG", "SF", "PF", "C", "WR", "RB", "TE", "SP", "LW", "RW", "F"}
+    prem_pos = {"QB", "G", "GK", "SP"}
     inj_out = {}
     for blk in sm.get("injuries") or []:
         tname = ((blk.get("team") or {}).get("displayName") or "").lower().strip()
         if not tname:
             continue
-        out_names = [
-            ((x.get("athlete") or {}).get("shortName") or (x.get("athlete") or {}).get("displayName") or "Player")
-            for x in (blk.get("injuries") or [])
-            if "out" in str(x.get("status") or "").lower() or "ir" == str(x.get("status") or "").lower()
-        ]
-        inj_out[tname] = out_names
+        lset = leader_sets.get(tname, set())
+        out_names, star_names = [], []
+        impact = 0.0
+        for x in blk.get("injuries") or []:
+            st = str(x.get("status") or "").lower()
+            ath = x.get("athlete") or {}
+            full_nm = (ath.get("displayName") or ath.get("shortName") or "Player").strip()
+            pos = str(((ath.get("position") or {}).get("abbreviation")) or "").upper()
+            is_leader = full_nm.lower() in lset
+            is_prem = pos in prem_pos
+            is_key = pos in key_pos
+            base_w = (3.4 if is_leader else 2.2) if is_prem else (2.6 if is_leader else (1.15 if is_key else 0.45))
+            if "out" in st or st == "ir":
+                out_names.append(full_nm)
+                if is_leader or is_prem:
+                    star_names.append(f"{full_nm} ({pos})" if pos else full_nm)
+                impact += base_w
+            elif "doubtful" in st:
+                impact += base_w * 0.55
+            elif "questionable" in st or "day-to-day" in st or "dtd" in st:
+                impact += base_w * 0.20
+        inj_out[tname] = {"names": out_names, "stars": star_names, "impact": round(impact, 2)}
 
     return {"pred_home": pred_home, "inj_out": inj_out}
 
 
 def lookup_inj_count(inj_map: dict, team_name: str):
     if not inj_map:
-        return 0, []
+        return 0, [], 0.0
     k = (team_name or "").lower().strip()
-    if k in inj_map:
-        return len(inj_map[k]), inj_map[k]
-    for nm, lst in inj_map.items():
-        if len(k) >= 4 and len(nm) >= 4 and (k in nm or nm in k):
-            return len(lst), lst
-    return 0, []
+    hit = inj_map.get(k)
+    if hit is None:
+        for nm, val in inj_map.items():
+            if len(k) >= 4 and len(nm) >= 4 and (k in nm or nm in k):
+                hit = val
+                break
+    if not hit:
+        return 0, [], 0.0
+    if isinstance(hit, dict):
+        return len(hit.get("names") or []), (hit.get("stars") or hit.get("names") or []), float(hit.get("impact") or 0.0)
+    return len(hit), hit, float(len(hit))
 
 
 def parse_espn_win_pct(comp: dict) -> float:
@@ -786,10 +886,10 @@ def scan_all_feeds(odds_key: str = "") -> list:
         st1 = lookup_standing(standings_db, league, t1)
         remain = estimate_remain_frac(league, st) if state == "in" else 1.0
 
-        inj0_n, inj0_list = lookup_inj_count(intel.get("inj_out"), t0)
-        inj1_n, inj1_list = lookup_inj_count(intel.get("inj_out"), t1)
+        inj0_n, inj0_list, inj0_imp = lookup_inj_count(intel.get("inj_out"), t0)
+        inj1_n, inj1_list, inj1_imp = lookup_inj_count(intel.get("inj_out"), t1)
         pred_home = intel.get("pred_home")
-        inj_diff = max(-0.14, min(0.14, (inj1_n - inj0_n) * 0.025))
+        inj_diff = max(-0.18, min(0.18, (inj1_imp - inj0_imp) * 0.022))
 
         if league == "NHL" or is_soccer:
             allow_draw = not (league == "NHL")
@@ -827,6 +927,8 @@ def scan_all_feeds(odds_key: str = "") -> list:
                 quant_pa = clamp_prob(inv_logit(0.65 * logit(pred_home) + 0.35 * logit(quant_pa)))
             draw_p = 0.0
 
+        quant_pa = apply_trained_sports_cal(league, quant_pa, state == "in")
+
         mkt_pa, mkt_pb, steam_a = None, None, 0.0
         espn_o = parse_espn_odds(comp, is_soccer)
         details_str = ""
@@ -844,11 +946,15 @@ def scan_all_feeds(odds_key: str = "") -> list:
             elif k_rev in market_odds:
                 mkt_pb, mkt_pa = power_devig(*market_odds[k_rev])
 
-        # Sharp Consensus Blend
+        # Sharp Consensus Blend using v5.0 Walk-Forward Optimal League Blend Weight
+        w_q = get_trained_blend(league)
         if mkt_pa is not None and pred_home is not None:
-            final_pa = clamp_prob(inv_logit(0.40 * logit(quant_pa) + 0.40 * logit(mkt_pa) + 0.20 * logit(pred_home)))
+            w_pred = 0.20
+            w_mkt = max(0.35, 1.0 - w_q - w_pred)
+            w_q_adj = 1.0 - w_mkt - w_pred
+            final_pa = clamp_prob(inv_logit(w_q_adj * logit(quant_pa) + w_mkt * logit(mkt_pa) + w_pred * logit(pred_home)))
         elif mkt_pa is not None:
-            final_pa = clamp_prob(inv_logit(0.50 * logit(quant_pa) + 0.50 * logit(mkt_pa)))
+            final_pa = clamp_prob(inv_logit(w_q * logit(quant_pa) + (1.0 - w_q) * logit(mkt_pa)))
         elif pred_home is not None:
             final_pa = clamp_prob(inv_logit(0.65 * logit(quant_pa) + 0.35 * logit(pred_home)))
         else:
@@ -1276,7 +1382,7 @@ def format_markdown(findings: list, alerts: list) -> str:
     traps = [f for f in findings if f.get("trap_risk")]
 
     lines = [
-        f"### EdgeOS v4.2 Loss-Prevention & Quant Scan ({ts})",
+        f"### EdgeOS v5.0 Trained ML & Loss-Prevention Scan ({ts})",
         f"Scanned **{len(findings)}** live/upcoming matches · **{len(arbs)}** Surebet Arbs · **{len(values)}** Clean +EV Value · **{len(locks)}** Consensus Favorites · **{len(traps)}** Traps Filtered",
         f"Coverage: {cov}" if cov else "Coverage: none",
     ]
@@ -1335,7 +1441,7 @@ def send_discord(text: str):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="EdgeOS v4.2 24/7 Loss-Prevention, Arbitrage & Quant Scanner")
+    parser = argparse.ArgumentParser(description="EdgeOS v5.0 24/7 Trained ML, Arbitrage & Quant Scanner")
     parser.add_argument("--min-conf", type=float, default=0.65, help="Min model win prob for Strong Pick (default 0.65)")
     parser.add_argument("--min-ev", type=float, default=4.0, help="Min EV%% for Value Edge alert (default 4.0)")
     parser.add_argument("--state-file", default=os.path.join(os.path.dirname(__file__), ".edgeos_state.json"))

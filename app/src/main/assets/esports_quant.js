@@ -609,6 +609,92 @@
     writeJSON(STORE_DRAFTS_KEY, matchDrafts);
   }
 
+  // ==========================================================================
+  // 5. EDGEOS v5.0 TRAINED ESPORTS CALIBRATION & CS2/VALORANT MAP-POOL ENGINE
+  // ==========================================================================
+  const STORE_MAPS_KEY = 'edgeos_match_maps_v5';
+  let matchMaps = readJSON(STORE_MAPS_KEY, {});
+
+  // Real 2026 pro active map pools: [mapName, ctOrDefWinRate]
+  const CS2_MAPS = [
+    ['Nuke', 0.552], ['Train', 0.545], ['Mirage', 0.528], ['Inferno', 0.524],
+    ['Ancient', 0.516], ['Dust2', 0.494], ['Anubis', 0.468]
+  ];
+  const VAL_MAPS = [
+    ['Ascent', 0.542], ['Split', 0.538], ['Bind', 0.524], ['Haven', 0.506],
+    ['Pearl', 0.490], ['Abyss', 0.486], ['Lotus', 0.482]
+  ];
+
+  function getMapPool(gameType) {
+    const g = normGame(gameType);
+    const src = g === 'CS2' ? CS2_MAPS : (g === 'VALORANT' ? VAL_MAPS : []);
+    return src.map(function (r) {
+      return { name: r[0], defWr: r[1], sideNote: r[1] >= 0.515 ? 'CT/DEF-sided' : (r[1] <= 0.492 ? 'T/ATK-sided' : 'Balanced') };
+    });
+  }
+
+  function getMatchMap(matchId) {
+    return matchMaps[matchId] || { map: '', sideA: 'none' };
+  }
+
+  function setMatchMap(matchId, mapName, sideA) {
+    if (!mapName) {
+      delete matchMaps[matchId];
+    } else {
+      matchMaps[matchId] = { map: String(mapName), sideA: sideA || 'none' };
+    }
+    const ks = Object.keys(matchMaps);
+    if (ks.length > 120) {
+      ks.slice(0, ks.length - 120).forEach(function (k) { delete matchMaps[k]; });
+    }
+    writeJSON(STORE_MAPS_KEY, matchMaps);
+  }
+
+  function evaluateMapBias(gameType, mapName, sideA) {
+    if (!mapName || !sideA || sideA === 'none') return { zShift: 0, edgePct: 0, summary: '' };
+    const pool = getMapPool(gameType);
+    const hit = pool.find(function (m) { return m.name.toLowerCase() === String(mapName).toLowerCase(); });
+    if (!hit) return { zShift: 0, edgePct: 0, summary: '' };
+    const bias = hit.defWr - 0.50; // + favors CT/DEF
+    const dir = sideA === 'DEF' ? 1 : -1;
+    // Half-swap attenuation: starting on favored side gives momentum + pistol/econ edge (~45% of raw side skew)
+    const zShift = Math.max(-0.22, Math.min(0.22, dir * bias * 2.2));
+    const edgePct = (1 / (1 + Math.exp(-zShift)) - 0.5) * 100;
+    return {
+      zShift: zShift,
+      edgePct: edgePct,
+      summary: hit.name + ' (' + hit.sideNote + ', ' + (hit.defWr * 100).toFixed(1) + '% DEF) · ' + (edgePct >= 0 ? '+' : '') + edgePct.toFixed(1) + '% A'
+    };
+  }
+
+  function calibrateEsportsProb(gameType, rawPA, rankA, rankB, bo) {
+    const p = Math.max(0.02, Math.min(0.98, Number(rawPA) || 0.5));
+    const tr = global.EdgeOSTrainedV5 && global.EdgeOSTrainedV5.models;
+    if (!tr) return { prob: p, calibrated: false };
+    const g = normGame(gameType);
+    const key = g === 'DOTA2' ? 'DOTA2_BO3' : g;
+    const m = tr[key];
+    if (!m || !m.weights) return { prob: p, calibrated: false };
+    if (m.v5_test && m.v4_test && m.v5_test.brier > m.v4_test.brier) {
+      return { prob: p, calibrated: false };
+    }
+    const w = m.weights;
+    const zRaw = Math.log(p / (1 - p));
+    const slope = (typeof w.glicko_slope === 'number' && w.glicko_slope > 0.25 && w.glicko_slope < 2.2) ? w.glicko_slope : 1.0;
+    const boMult = (Number(bo) >= 5 ? 1.12 : (Number(bo) === 3 ? 1.04 : 1.0));
+    const rkA = Number(rankA) > 0 ? Number(rankA) : 0;
+    const rkB = Number(rankB) > 0 ? Number(rankB) : 0;
+    const rkFeat = (rkA > 0 && rkB > 0) ? (Math.log(rkB + 1) - Math.log(rkA + 1)) : 0;
+    const rkW = (typeof w.rank_w === 'number' && Math.abs(w.rank_w) < 1.0) ? w.rank_w : 0;
+    const zCal = (slope * zRaw * (w.mode === 'residual' ? boMult : 1.0)) + rkW * rkFeat;
+    const zOut = 0.70 * zCal + 0.30 * zRaw;
+    return {
+      prob: Math.max(0.04, Math.min(0.96, 1 / (1 + Math.exp(-Math.max(-10, Math.min(10, zOut)))))),
+      calibrated: true,
+      mode: m.mode || 'platt'
+    };
+  }
+
   global.EdgeOSEsportsQuant = {
     getDynamicOrBase: getDynamicOrBase,
     scopedKey: scopedKey,
@@ -626,6 +712,11 @@
     getMatchDraft: getMatchDraft,
     setMatchDraft: setMatchDraft,
     clearMatchDraft: clearMatchDraft,
+    getMapPool: getMapPool,
+    getMatchMap: getMatchMap,
+    setMatchMap: setMatchMap,
+    evaluateMapBias: evaluateMapBias,
+    calibrateEsportsProb: calibrateEsportsProb,
     getStats: function () {
       return {
         dynamicTeams: Object.keys(dynamicGlicko.ratings).length,

@@ -324,19 +324,54 @@
     try {
       const url = 'https://site.api.espn.com/apis/site/v2/sports/' + sportPath + '/summary?event=' + encodeURIComponent(eventId);
       const sm = await fetchJsonTimeout(url, 8000);
+      // Extract team statistical leaders to detect Star-Player Out impact
+      const leaderSets = {};
+      if (Array.isArray(sm.leaders)) {
+        sm.leaders.forEach(function (blk) {
+          const tName = normKey(blk && blk.team && blk.team.displayName);
+          if (!tName) return;
+          const set = new Set();
+          (blk.leaders || []).forEach(function (cat) {
+            (cat.leaders || []).forEach(function (item) {
+              const nm = normKey(item && item.athlete && item.athlete.displayName);
+              if (nm) set.add(nm);
+            });
+          });
+          leaderSets[tName] = set;
+        });
+      }
+
+      const KEY_POS = new Set(['QB', 'G', 'GK', 'PG', 'SG', 'SF', 'PF', 'C', 'WR', 'RB', 'TE', 'SP', 'LW', 'RW', 'F']);
+      const PREMIUM_POS = new Set(['QB', 'G', 'GK', 'SP']);
       const injuries = {};
       if (Array.isArray(sm.injuries)) {
         sm.injuries.forEach(function (teamBlock) {
           const tName = normKey(teamBlock && teamBlock.team && teamBlock.team.displayName);
           if (!tName) return;
-          const bucket = { out: [], doubtful: [], dtd: [] };
+          const lSet = leaderSets[tName] || new Set();
+          const bucket = { out: [], starOut: [], doubtful: [], dtd: [], impactScore: 0 };
           (teamBlock.injuries || []).forEach(function (inj) {
             const st = String(inj.status || '').toLowerCase();
-            const nm = (inj.athlete && inj.athlete.displayName) || 'Unknown';
-            if (st.includes('out') || st.includes('injured reserve') || st === 'ir') bucket.out.push(nm);
-            else if (st.includes('doubtful')) bucket.doubtful.push(nm);
-            else if (st.includes('day-to-day') || st.includes('questionable') || st.includes('dtd')) bucket.dtd.push(nm);
+            const ath = inj.athlete || {};
+            const nm = ath.displayName || 'Unknown';
+            const pos = String((ath.position && ath.position.abbreviation) || '').toUpperCase();
+            const isLeader = lSet.has(normKey(nm));
+            const isPremium = PREMIUM_POS.has(pos);
+            const isKey = KEY_POS.has(pos);
+            const baseW = isPremium ? (isLeader ? 3.4 : 2.2) : (isLeader ? 2.6 : (isKey ? 1.15 : 0.45));
+            if (st.includes('out') || st.includes('injured reserve') || st === 'ir') {
+              bucket.out.push(nm);
+              if (isLeader || isPremium) bucket.starOut.push(nm + (pos ? ' (' + pos + ')' : ''));
+              bucket.impactScore += baseW;
+            } else if (st.includes('doubtful')) {
+              bucket.doubtful.push(nm);
+              bucket.impactScore += baseW * 0.55;
+            } else if (st.includes('day-to-day') || st.includes('questionable') || st.includes('dtd')) {
+              bucket.dtd.push(nm);
+              bucket.impactScore += baseW * 0.20;
+            }
           });
+          bucket.impactScore = Math.round(bucket.impactScore * 100) / 100;
           injuries[tName] = bucket;
         });
       }
@@ -778,6 +813,58 @@
     };
   }
 
+  // ==========================================================================
+  // 6. EDGEOS v5.0 WALK-FORWARD TRAINED CALIBRATION & STAR INJURY IMPACT
+  // ==========================================================================
+  function computeInjuryImpact(injObj) {
+    if (!injObj) return 0;
+    if (typeof injObj.impactScore === 'number' && isFinite(injObj.impactScore)) {
+      return injObj.impactScore;
+    }
+    const o = injObj.out ? injObj.out.length : 0;
+    const d = injObj.doubtful ? injObj.doubtful.length : 0;
+    const q = injObj.dtd ? injObj.dtd.length : 0;
+    return o * 1.0 + d * 0.55 + q * 0.2;
+  }
+
+  function applyTrainedSportsCalibration(league, quantPA, isLive) {
+    const p = clampProb(quantPA);
+    const tr = global.EdgeOSTrainedV5 && global.EdgeOSTrainedV5.models;
+    if (!tr || isLive) return { prob: p, calibrated: false };
+    const lg = String(league || '').toUpperCase();
+    const isSoc = ['EPL', 'LALIGA', 'SERIEA', 'BUNDESLIGA', 'LIGUE1', 'UCL', 'UEL', 'MLS', 'SOCCER'].includes(lg);
+    const key = isSoc ? 'SOCCER' : lg;
+    const m = tr[key];
+    if (!m || !m.weights) return { prob: p, calibrated: false };
+    const w = m.weights;
+    // Apply walk-forward Platt calibration only where holdout Brier improved over v4.2
+    if (m.v5_test && m.v4_test && m.v5_test.brier > m.v4_test.brier) {
+      return { prob: p, calibrated: false };
+    }
+    const slope = (typeof w.platt_slope === 'number' && w.platt_slope > 0.25 && w.platt_slope < 2.2) ? w.platt_slope : 1.0;
+    const intercept = (typeof w.platt_intercept === 'number' && Math.abs(w.platt_intercept) < 0.7) ? w.platt_intercept : 0.0;
+    // Blend 65% trained Platt with 35% identity for rock-solid out-of-distribution stability
+    const zIn = Math.log(p / (1 - p));
+    const zPlatt = intercept + slope * zIn;
+    const zOut = 0.65 * zPlatt + 0.35 * zIn;
+    return {
+      prob: clampProb(1 / (1 + Math.exp(-Math.max(-12, Math.min(12, zOut))))),
+      calibrated: true,
+      mode: m.mode || 'platt'
+    };
+  }
+
+  function getTrainedMarketBlend(league) {
+    const tr = global.EdgeOSTrainedV5 && global.EdgeOSTrainedV5.models;
+    const lg = String(league || '').toUpperCase();
+    const isSoc = ['EPL', 'LALIGA', 'SERIEA', 'BUNDESLIGA', 'LIGUE1', 'UCL', 'UEL', 'MLS', 'SOCCER'].includes(lg);
+    const key = isSoc ? 'SOCCER' : lg;
+    if (tr && tr[key] && tr[key].weights && typeof tr[key].weights.opt_quant_w === 'number') {
+      return Math.max(0.15, Math.min(0.50, tr[key].weights.opt_quant_w));
+    }
+    return 0.40;
+  }
+
   global.EdgeOSSportsQuant = {
     syncEspnStandings: syncEspnStandings,
     lookupTeamStanding: lookupTeamStanding,
@@ -788,6 +875,9 @@
     calcLiveHedge: calcLiveHedge,
     calcSafeStake: calcSafeStake,
     evaluateBankrollShield: evaluateBankrollShield,
+    computeInjuryImpact: computeInjuryImpact,
+    applyTrainedSportsCalibration: applyTrainedSportsCalibration,
+    getTrainedMarketBlend: getTrainedMarketBlend,
     powerDeVig2: powerDeVig2,
     powerDeVig3Way: powerDeVig3Way,
     parseEspnOdds: parseEspnOdds,
