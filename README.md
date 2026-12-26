@@ -1,25 +1,25 @@
-# EdgeOS v5.0 — Walk-Forward Trained ML, Star-Player Impact & Loss-Prevention App
+# EdgeOS v6.0 — Pro Quant Suite, Walk-Forward ML & Loss-Prevention App
 
-EdgeOS (`com.edgeos.app`) combines a dark-mode Android WebView quant dashboard (**TailEdge Sports**, **League of Legends**, and **ClutchEdge Esports**) with walk-forward trained ML weights, a native background `WorkManager` scanner, and an external 24/7 Python monitor & trainer.
+EdgeOS (`com.edgeos.app`) combines a dark-mode Android WebView quant dashboard (**TailEdge Sports**, **League of Legends**, and **ClutchEdge Esports**) with walk-forward trained ML weights, weekly automated retraining, a native background `WorkManager` scanner, and an external 24/7 Python monitor.
 
-## What's New in v5.0 (Trained ML Edition)
-- **Walk-Forward Trained ML Weights (`3,951` Real 2025–2026 Finished Games, `1,102` Strict Holdout)**: Zero-leakage chronological training via `automation/train_edgeos_v5.py` using Prior-Anchored Residual Logistic Regression & Platt Calibration exported to `app/src/main/assets/trained_weights_v5.js` and `automation/trained_weights_v5.json`.
-  - Overall OOS Weighted Brier: `0.2309 → 0.2247` (**`+2.69%` gain**), Log-Loss: `0.6537 → 0.6399`, ECE: `8.03% → 7.51%`.
-  - Highlights: **NBA** `58.2% → 62.7%` (`70.3%` on `>=65%` picks), **NFL** beat DraftKings closing lines (`0.2194 → 0.2168`), **Top-5 Soccer** ECE slashed `10.8% → 1.2%` (`70.0%` on `>=65%` picks), **CS2** `59.8% → 65.2%`, **LoL** Brier `0.2218 → 0.1949`, **Dota 2 BO3** `75.9%`.
-- **Star-Player Injury Impact Weighting**: Cross-matches ESPN `/summary` injuries against team statistical leaders and premium positions (`QB`, `G/GK`, `SP`, starters) so losing a star QB/MVP moves projections properly while bench depth IRs don't distort lines.
-- **CS2 & VALORANT Interactive Map-Pool & Side Bias**: Calibrated 2026 active competitive map pools (`Nuke`, `Train`, `Mirage`, `Inferno`, `Ancient`, `Dust2`, `Anubis`; `Ascent`, `Split`, `Bind`, `Haven`, `Pearl`, `Abyss`, `Lotus`) with starting CT/DEF vs. T/ATK side bias right on match cards.
-- **Expanded Multi-Sport & Multi-Book Arbitrage**: Scans DraftKings vs. Polymarket across **NBA, NFL, NHL, NCAAF, NCAAB, UFC, and Tennis** (zero API keys) PLUS multi-book scanning across all Odds API sportsbooks when a key is provided.
-- **Full v4.2 Bankroll Shield Preserved**: Live Profit-Lock Hedge / Free-Roll / Cross-Book Arb calculator, Daily Stop-Loss %, Loss-Streak Tilt Lock, uncertainty-adjusted ⅛-Kelly (`<= 2%` cap), and `-EV` heavy-favorite juice warnings.
+## What's New in v6.0 (Pro Quant Suite)
+- **NHL Starting Goalie GSAA, Live Soccer `xG` & Red Cards**: Parses ESPN `/summary` starting goalies (`savePct` regressed to `0.903` → Goals Saved Above Average) and live Soccer boxscore `shotsOnTarget` / `totalShots` / `wonCorners` / `redCards` to adjust Skellam-Poisson rates in real time.
+- **Outdoor Weather, High-Altitude & 3-in-4 Fatigue**: Detects dome vs. outdoor stadiums, penalizes outdoor wind (`>= 15 mph`) / rain / freezing totals, adds Denver/Salt Lake altitude home adjustments, and flags NBA/NHL **3-games-in-4-nights** fatigue alongside B2B rest.
+- **Calibrated Spread (ATS) & Totals (Over/Under) Edge Engine**: Uses empirically measured DraftKings residual sigmas (`NBA spreadSigma=15.18 / totalSigma=17.34`, `NFL spreadSigma=11.44 / totalSigma=13.57`) to flag `>= 55.5%` (`+EV` at `-110`) ATS and O/U plays right on match cards.
+- **2,216-Pair Dota 2 Pro Hero Counter-Pick Matrix**: Trained via Empirical Bayes shrinkage from OpenDota matchups across the top 55 meta heroes (`automation/train_edgeos_v6_extras.py`), integrated directly into the 5v5 Draft Analyzer.
+- **CS2 & VALORANT Live MR12 Round + Economy DP**: Exact Markov DP first-to-13 (+ OT at 12–12, automatic halftime side swap at round 12) win probability calculator factoring map CT/DEF bias and buy economy (`Full vs Eco`).
+- **Automated Weekly Self-Retraining**: `.github/workflows/weekly-retrain.yml` runs every Monday (09:00 UTC) to re-train walk-forward ML weights and refresh the counter-pick matrix automatically.
+- **Full v5.0 ML & v4.2 Bankroll Shield Preserved**: Walk-forward trained on `3,951` real games (`+2.69%` OOS Brier gain), Star-Player Injury Impact, Multi-Sport/Multi-Book Cross-Book Arbitrage, Live Profit-Lock Hedge calculator, Daily Stop-Loss %, Tilt Lock, ⅛-Kelly (`<= 2%` cap), and `-EV` juice warnings.
 
 ## Training, Building & Running
 ```bash
-# Re-train walk-forward ML weights on latest finished games
-python3 automation/train_edgeos_v5.py
+# Re-train walk-forward ML weights & v6.0 counter-matrix/totals sigmas
+python3 automation/train_edgeos_v5.py && python3 automation/train_edgeos_v6_extras.py
 
 # Local APK build
 ANDROID_HOME=/opt/android-sdk gradle assembleDebug --no-daemon
 
-# Live v5.0 scan (prints Guaranteed Arbs, Clean +EV Value, Consensus Favorites, Filtered Traps)
+# Live scan (Guaranteed Arbs, Clean +EV Value, Consensus Favorites, Filtered Traps)
 python3 automation/edgeos_monitor.py --digest
 ```
-Push to `main` to trigger **Build EdgeOS Android APK** (`.github/workflows/build-apk.yml`) and publish `EdgeOS-v5.0-ML-debug.apk` to GitHub Release `v5.0`.
+Push to `main` to trigger **Build EdgeOS Android APK** (`.github/workflows/build-apk.yml`) and publish `EdgeOS-v6.0-ProQuant-debug.apk` to GitHub Release `v6.0`.

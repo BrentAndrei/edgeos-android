@@ -1,0 +1,38 @@
+name: Weekly EdgeOS ML Auto-Retrain
+
+on:
+  schedule:
+    # Every Monday at 09:00 UTC (5:00 PM Manila time)
+    - cron: '0 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  retrain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run Walk-Forward ML Retraining (Sports & Esports)
+        run: python3 automation/train_edgeos_v5.py
+      - name: Refresh Dota 2 Counter-Pick Matrix & Spread/Total Sigmas
+        run: python3 automation/train_edgeos_v6_extras.py
+      - name: Verify Exported JS Bundles
+        run: |
+          node --check app/src/main/assets/trained_weights_v5.js
+          node --check app/src/main/assets/v6_quant_data.js
+      - name: Commit & Push Updated Weights (if changed)
+        run: |
+          git config user.name "EdgeOS ML Bot"
+          git config user.email "edgeos-bot@users.noreply.github.com"
+          if ! git diff --quiet automation/trained_weights_v5.json app/src/main/assets/trained_weights_v5.js automation/v6_quant_data.json app/src/main/assets/v6_quant_data.js; then
+            git add automation/trained_weights_v5.json app/src/main/assets/trained_weights_v5.js automation/v6_quant_data.json app/src/main/assets/v6_quant_data.js
+            git commit -m "chore(ml): weekly walk-forward retrain & counter-matrix refresh"
+            git push
+          else
+            echo "No weight changes to commit."
+          fi

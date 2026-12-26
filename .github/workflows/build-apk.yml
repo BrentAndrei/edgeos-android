@@ -22,20 +22,20 @@ jobs:
       - name: Build EdgeOS Debug APK
         run: gradle assembleDebug --no-daemon
       - name: Copy Named APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk EdgeOS-v5.0-ML-debug.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk EdgeOS-v6.0-ProQuant-debug.apk
       - name: Upload EdgeOS APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: EdgeOS-v5.0-ML-APK
-          path: EdgeOS-v5.0-ML-debug.apk
-      - name: Attach APK to v5.0 GitHub Release
+          name: EdgeOS-v6.0-ProQuant-APK
+          path: EdgeOS-v6.0-ProQuant-debug.apk
+      - name: Attach APK to v6.0 GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v5.0 >/dev/null 2>&1; then
-            gh release upload v5.0 EdgeOS-v5.0-ML-debug.apk --clobber
+          if gh release view v6.0 >/dev/null 2>&1; then
+            gh release upload v6.0 EdgeOS-v6.0-ProQuant-debug.apk --clobber
           else
-            gh release create v5.0 EdgeOS-v5.0-ML-debug.apk \
-              --title "EdgeOS v5.0 — Trained ML, Star Injury Impact & Multi-Book Arb" \
-              --notes "EdgeOS v5.0 Trained ML Edition — Walk-forward trained on 3,951 real 2025-2026 finished games (1,102 strict holdout games; +2.69% Brier gain, -0.0138 LogLoss reduction), Prior-Anchored Residual ML & Platt calibration, learned league market-blend weights, Star-Player Injury Impact weighting (team leaders/QB/goalie detection), CS2/VALORANT map-pool side bias, expanded 6+ sport & multi-book Cross-Book Arbitrage scanner, plus full v4.2 Bankroll Shield & Live Hedge calculator."
+            gh release create v6.0 EdgeOS-v6.0-ProQuant-debug.apk \
+              --title "EdgeOS v6.0 — Pro Quant Suite (Goalie/Weather/xG, Totals/Spreads, Dota Counter-Matrix & Auto-Retrain)" \
+              --notes "EdgeOS v6.0 Pro Quant Suite — NHL starting goalie GSAA, live Soccer xG + red-card telemetry, outdoor wind/rain weather & Denver/Utah altitude, 3-in-4 fatigue, empirically calibrated Spread (ATS) & Over/Under Totals edges, 2,216-pair OpenDota Hero Counter-Pick Matrix, CS2/VALORANT Live MR12 Round + Economy DP calculator, weekly GitHub Actions ML auto-retraining, plus full v5.0 ML calibration and v4.2 Bankroll Shield & Arbitrage."
           fi

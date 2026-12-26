@@ -402,19 +402,104 @@
           const evs = Array.isArray(block.events) ? block.events : [];
           let recentWins = 0;
           let latestMs = 0;
+          let gamesIn96h = 0;
           evs.forEach(function (ev) {
             if (String(ev.gameResult || '').toUpperCase() === 'W') recentWins++;
             const ms = ev.gameDate ? new Date(ev.gameDate).getTime() : 0;
             if (ms > latestMs && ms < refMs) latestMs = ms;
+            if (ms > 0 && ms < refMs && (refMs - ms) <= 96 * 3600000) gamesIn96h++;
           });
           const hoursSinceLast = (latestMs > 0 && refMs > latestMs) ? Math.round((refMs - latestMs) / 3600000) : null;
           rest[tName] = {
             hoursSinceLast: hoursSinceLast,
             isB2B: hoursSinceLast !== null && hoursSinceLast > 0 && hoursSinceLast <= 28,
+            is3in4: gamesIn96h >= 2, // 2 prior games in 96h => tonight is 3rd game in 4 nights
             recentWins: recentWins,
             recentCount: evs.length
           };
         });
+      }
+
+      // NHL Starting Goalies (Save% regressed to 0.903 league avg -> GSAA per game)
+      let goalies = null;
+      if (sm.goalies && (sm.goalies.homeTeam || sm.goalies.awayTeam)) {
+        function parseGoalie(sideObj) {
+          const a = sideObj && Array.isArray(sideObj.athletes) && sideObj.athletes[0];
+          if (!a) return null;
+          const stMap = {};
+          (a.statistics || []).forEach(function (s) {
+            if (s && s.name) stMap[s.name] = parseFloat(String(s.displayValue || s.value || ''));
+          });
+          const rawSv = stMap.savePct;
+          const svPct = (isFinite(rawSv) && rawSv > 0.7 && rawSv < 1.0) ? rawSv : null;
+          const gp = isFinite(stMap.games) ? stMap.games : 0;
+          const gaa = isFinite(stMap.avgGoalsAgainst) ? stMap.avgGoalsAgainst : null;
+          const regSv = svPct !== null ? ((svPct * gp + 0.903 * 12) / (gp + 12)) : 0.903;
+          const gsaa = Math.round((regSv - 0.903) * 29.0 * 100) / 100;
+          return { name: a.shortName || a.displayName || 'Goalie', svPct: svPct, gaa: gaa, gp: gp, gsaa: gsaa };
+        }
+        const gh = parseGoalie(sm.goalies.homeTeam);
+        const ga = parseGoalie(sm.goalies.awayTeam);
+        if (gh || ga) goalies = { home: gh, away: ga };
+      }
+
+      // Outdoor Weather & High-Altitude Venue Detection
+      let venueInfo = null;
+      const gi = sm.gameInfo || {};
+      if (gi.venue || gi.weather) {
+        const vName = String((gi.venue && gi.venue.fullName) || '');
+        const vCity = String((gi.venue && gi.venue.address && gi.venue.address.city) || '');
+        const vHay = (vName + ' ' + vCity).toLowerCase();
+        const isDome = /(lucas oil|at&t stadium|sofi|allegiant|mercedes-benz|superdome|ford field|u\.s\. bank|nrg stadium|state farm|rogers centre|tropicana|globe life|chase field|minute maid|loandepot|t-mobile park|american family|arena|center|garden|forum|dome)/i.test(vHay);
+        const isHighAltitude = /(denver|salt lake|empower field|ball arena|delta center|coors field)/i.test(vHay);
+        const w = gi.weather || {};
+        const temp = isFinite(Number(w.temperature)) ? Number(w.temperature) : null;
+        const gust = isFinite(Number(w.gust)) ? Number(w.gust) : 0;
+        const precip = isFinite(Number(w.precipitation)) ? Number(w.precipitation) : 0;
+        let weatherTotalDelta = 0;
+        let weatherNote = '';
+        if (!isDome && (gust >= 15 || precip >= 30 || (temp !== null && temp <= 32))) {
+          if (gust >= 22) weatherTotalDelta -= 4.5;
+          else if (gust >= 15) weatherTotalDelta -= 2.5;
+          if (precip >= 45) weatherTotalDelta -= 2.0;
+          if (temp !== null && temp <= 28) weatherTotalDelta -= 1.5;
+          weatherNote = (temp !== null ? temp + '°F' : '') + (gust >= 15 ? ' · ' + gust + 'mph wind' : '') + (precip >= 30 ? ' · ' + precip + '% precip' : '');
+        }
+        venueInfo = {
+          venue: vName,
+          city: vCity,
+          isDome: isDome,
+          isHighAltitude: isHighAltitude,
+          temp: temp,
+          gust: gust,
+          precip: precip,
+          weatherTotalDelta: Math.round(weatherTotalDelta * 10) / 10,
+          weatherNote: weatherNote.trim()
+        };
+      }
+
+      // Live Soccer Boxscore xG Proxy & Red Cards
+      let soccerLive = null;
+      if (sportPath.startsWith('soccer/') && sm.boxscore && Array.isArray(sm.boxscore.teams) && sm.boxscore.teams.length >= 2) {
+        function parseSocBox(tb) {
+          const stMap = {};
+          (tb.statistics || []).forEach(function (s) {
+            if (s && s.name) stMap[s.name] = parseFloat(String(s.displayValue || '0'));
+          });
+          const sot = stMap.shotsOnTarget || 0;
+          const shots = stMap.totalShots || 0;
+          const corners = stMap.wonCorners || 0;
+          const reds = stMap.redCards || 0;
+          const xg = Math.round((sot * 0.28 + Math.max(0, shots - sot) * 0.065 + corners * 0.025) * 100) / 100;
+          return { team: normKey(tb.team && tb.team.displayName), xg: xg, sot: sot, shots: shots, reds: reds };
+        }
+        const b0 = parseSocBox(sm.boxscore.teams[0]);
+        const b1 = parseSocBox(sm.boxscore.teams[1]);
+        if (b0.shots > 0 || b1.shots > 0 || b0.reds > 0 || b1.reds > 0) {
+          soccerLive = {};
+          if (b0.team) soccerLive[b0.team] = b0;
+          if (b1.team) soccerLive[b1.team] = b1;
+        }
       }
 
       const parsed = {
@@ -423,7 +508,10 @@
         injuries: injuries,
         predictor: predictor,
         liveWinProbA: liveWinProbA,
-        rest: rest
+        rest: rest,
+        goalies: goalies,
+        venueInfo: venueInfo,
+        soccerLive: soccerLive
       };
       intelCache[String(eventId)] = parsed;
       // Keep cache bounded to 80 events
@@ -865,6 +953,60 @@
     return 0.40;
   }
 
+  function normCdfSq(x) {
+    const sign = x < 0 ? -1 : 1;
+    const ax = Math.abs(x) / Math.sqrt(2);
+    const t = 1 / (1 + 0.3275911 * ax);
+    const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-ax * ax);
+    return 0.5 * (1 + sign * y);
+  }
+
+  function evaluateSpreadAndTotal(league, projMargin, projTotal, spreadLine, ouLine, remainFrac, teamA, teamB) {
+    const lg = String(league || 'NBA').toUpperCase();
+    const rf = Math.max(0.05, Math.min(1.0, Number(remainFrac) || 1.0));
+    const cal = (global.EdgeOSV6Data && global.EdgeOSV6Data.totalsCalibration && global.EdgeOSV6Data.totalsCalibration[lg]) || {};
+    const defSp = { NBA: 14.5, NFL: 12.5, NCAAB: 11.5, NCAAF: 15.8, NHL: 1.95, MLB: 4.2, SOCCER: 1.35 }[lg] || 12.5;
+    const defOu = { NBA: 17.3, NFL: 13.6, NCAAB: 16.5, NCAAF: 17.0, NHL: 2.25, MLB: 4.4, SOCCER: 1.45 }[lg] || 15.0;
+    const spSigma = (cal.spreadSigma || defSp) * Math.sqrt(rf);
+    const ouSigma = (cal.totalSigma || defOu) * Math.sqrt(rf);
+
+    let spread = null;
+    if (projMargin !== null && projMargin !== undefined && isFinite(Number(spreadLine)) && Number(spreadLine) !== 0) {
+      const sp = Number(spreadLine); // ESPN convention: home team spread (e.g. -6.5 means Home favored by 6.5)
+      // Home covers if actualMargin + sp > 0
+      const pHomeCover = clampProb(normCdfSq((projMargin + sp) / Math.max(0.5, spSigma)));
+      const pickHome = pHomeCover >= 0.5;
+      const coverProb = pickHome ? pHomeCover : (1 - pHomeCover);
+      const lineStr = pickHome ? (teamA + ' ' + (sp > 0 ? '+' : '') + sp) : (teamB + ' ' + (-sp > 0 ? '+' : '') + (-sp));
+      // EV vs standard -110 (decimal 1.9091, breakeven 52.38%)
+      const evPct = ((coverProb * 1.9091) - 1) * 100;
+      spread = {
+        pickLabel: lineStr,
+        coverProb: Math.round(coverProb * 1000) / 10,
+        evPct: Math.round(evPct * 10) / 10,
+        isPlay: coverProb >= 0.555
+      };
+    }
+
+    let total = null;
+    if (projTotal !== null && projTotal !== undefined && isFinite(Number(ouLine)) && Number(ouLine) > 0.5) {
+      const ou = Number(ouLine);
+      const pOver = clampProb(normCdfSq((projTotal - ou) / Math.max(0.5, ouSigma)));
+      const pickOver = pOver >= 0.5;
+      const totProb = pickOver ? pOver : (1 - pOver);
+      const evPct = ((totProb * 1.9091) - 1) * 100;
+      total = {
+        pickLabel: (pickOver ? 'OVER ' : 'UNDER ') + ou,
+        projTotal: Math.round(projTotal * 10) / 10,
+        prob: Math.round(totProb * 1000) / 10,
+        evPct: Math.round(evPct * 10) / 10,
+        isPlay: totProb >= 0.555
+      };
+    }
+
+    return { spread: spread, total: total };
+  }
+
   global.EdgeOSSportsQuant = {
     syncEspnStandings: syncEspnStandings,
     lookupTeamStanding: lookupTeamStanding,
@@ -878,6 +1020,7 @@
     computeInjuryImpact: computeInjuryImpact,
     applyTrainedSportsCalibration: applyTrainedSportsCalibration,
     getTrainedMarketBlend: getTrainedMarketBlend,
+    evaluateSpreadAndTotal: evaluateSpreadAndTotal,
     powerDeVig2: powerDeVig2,
     powerDeVig3Way: powerDeVig3Way,
     parseEspnOdds: parseEspnOdds,

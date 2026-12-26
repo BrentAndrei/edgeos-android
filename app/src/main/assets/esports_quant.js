@@ -530,6 +530,9 @@
           return { id: String(h.id), name: h.name, wr: h.wr, cc: h.tags.cc ? 0.85 : 0.35, scale: h.tags.scale, role: (h.roles && h.roles[0]) || 'FLEX' };
         }
       }
+      if (/^\d+$/.test(String(heroKey))) {
+        return { id: String(heroKey), name: 'Hero #' + heroKey, wr: 0.50, cc: 0.50, scale: 0.50, role: 'FLEX' };
+      }
       return null;
     }
     const low = String(heroKey).toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -547,7 +550,7 @@
     const listA = (picksA || []).map(function (x) { return lookupHeroEntry(gameType, x); }).filter(Boolean);
     const listB = (picksB || []).map(function (x) { return lookupHeroEntry(gameType, x); }).filter(Boolean);
     if (!listA.length && !listB.length) {
-      return { zShift: 0, edgePct: 0, countA: 0, countB: 0, namesA: [], namesB: [], summary: '' };
+      return { zShift: 0, edgePct: 0, counterEdgePct: 0, countA: 0, countB: 0, namesA: [], namesB: [], summary: '' };
     }
 
     function teamCompScore(list) {
@@ -570,24 +573,46 @@
     const sA = teamCompScore(listA);
     const sB = teamCompScore(listB);
     const completeness = Math.min(1.0, Math.min(listA.length, listB.length) / 5);
-    const rawDiff = (sA.wrEdge + sA.synergy) - (sB.wrEdge + sB.synergy);
-    const zShift = Math.max(-0.45, Math.min(0.45, rawDiff * 2.4 * Math.max(0.35, completeness)));
+
+    // v6.0 Real OpenDota 2,216-Pair Hero-vs-Hero Counter-Pick Matrix
+    let counterEdge = 0;
+    let counterPairs = 0;
+    const gNorm = normGame(gameType);
+    const cMat = (gNorm === 'DOTA2' && global.EdgeOSV6Data && global.EdgeOSV6Data.dotaCounters) ? global.EdgeOSV6Data.dotaCounters : null;
+    if (cMat && listA.length && listB.length) {
+      listA.forEach(function (hA) {
+        listB.forEach(function (hB) {
+          const kFwd = hA.id + ':' + hB.id;
+          const kRev = hB.id + ':' + hA.id;
+          if (typeof cMat[kFwd] === 'number') { counterEdge += cMat[kFwd]; counterPairs++; }
+          else if (typeof cMat[kRev] === 'number') { counterEdge -= cMat[kRev]; counterPairs++; }
+        });
+      });
+      counterEdge = Math.max(-0.14, Math.min(0.14, counterEdge * 0.55));
+    }
+
+    const rawDiff = (sA.wrEdge + sA.synergy) - (sB.wrEdge + sB.synergy) + counterEdge;
+    const zShift = Math.max(-0.55, Math.min(0.55, rawDiff * 2.4 * Math.max(0.35, completeness)));
     const edgePct = (1 / (1 + Math.exp(-zShift)) - 0.5) * 100;
 
     const scaleNote = Math.abs(sA.scale - sB.scale) > 0.12
       ? (sA.scale > sB.scale ? 'A outscales late' : 'B outscales late')
       : 'Even scaling';
+    const counterNote = (counterPairs > 0 && Math.abs(counterEdge) >= 0.008)
+      ? (' · Counter ' + (counterEdge >= 0 ? '+' : '') + (counterEdge * 100).toFixed(1) + '% A')
+      : '';
 
     return {
       zShift: zShift,
       edgePct: edgePct,
+      counterEdgePct: Math.round(counterEdge * 1000) / 10,
       countA: listA.length,
       countB: listB.length,
       namesA: listA.map(function (h) { return h.name; }),
       namesB: listB.map(function (h) { return h.name; }),
       scaleA: sA.scale,
       scaleB: sB.scale,
-      summary: 'Draft ' + (edgePct >= 0 ? '+' : '') + edgePct.toFixed(1) + '% A · ' + scaleNote
+      summary: 'Draft ' + (edgePct >= 0 ? '+' : '') + edgePct.toFixed(1) + '% A' + counterNote + ' · ' + scaleNote
     };
   }
 
@@ -637,17 +662,72 @@
     return matchMaps[matchId] || { map: '', sideA: 'none' };
   }
 
-  function setMatchMap(matchId, mapName, sideA) {
-    if (!mapName) {
+  function setMatchMap(matchId, mapName, sideA, rA, rB, econ) {
+    const cur = matchMaps[matchId] || { map: '', sideA: 'none', rA: 0, rB: 0, econ: 'even' };
+    if (mapName === '' && !rA && !rB) {
       delete matchMaps[matchId];
     } else {
-      matchMaps[matchId] = { map: String(mapName), sideA: sideA || 'none' };
+      matchMaps[matchId] = {
+        map: mapName !== undefined ? String(mapName) : cur.map,
+        sideA: sideA !== undefined ? (sideA || 'none') : cur.sideA,
+        rA: rA !== undefined ? Math.max(0, Math.min(24, Number(rA) || 0)) : (cur.rA || 0),
+        rB: rB !== undefined ? Math.max(0, Math.min(24, Number(rB) || 0)) : (cur.rB || 0),
+        econ: econ !== undefined ? (econ || 'even') : (cur.econ || 'even')
+      };
     }
     const ks = Object.keys(matchMaps);
     if (ks.length > 120) {
       ks.slice(0, ks.length - 120).forEach(function (k) { delete matchMaps[k]; });
     }
     writeJSON(STORE_MAPS_KEY, matchMaps);
+  }
+
+  // Exact Markov DP for Live CS2 / VALORANT MR12 (first to 13, halftime swap at 12 rounds, OT at 12-12)
+  function evaluateLiveTacticalRounds(gameType, roundsA, roundsB, startSideA, mapName, econState, preMapP) {
+    const rA = Math.max(0, Math.min(13, Math.round(Number(roundsA) || 0)));
+    const rB = Math.max(0, Math.min(13, Math.round(Number(roundsB) || 0)));
+    if (rA === 0 && rB === 0) return null;
+    if (rA >= 13 && rA - rB >= 2) return { liveMapP: 0.99, summary: 'Map clinched ' + rA + '-' + rB };
+    if (rB >= 13 && rB - rA >= 2) return { liveMapP: 0.01, summary: 'Map clinched ' + rA + '-' + rB };
+
+    const pool = getMapPool(gameType);
+    const hit = mapName ? pool.find(function (m) { return m.name.toLowerCase() === String(mapName).toLowerCase(); }) : null;
+    const defBias = hit ? (hit.defWr - 0.50) : 0; // + favors CT/DEF
+    // Convert pre-map win prob (24-round series) to per-round win prob (~1/3.6 log-odds)
+    const pPre = Math.max(0.15, Math.min(0.85, Number(preMapP) || 0.50));
+    const zRoundBase = Math.log(pPre / (1 - pPre)) / 3.6;
+
+    // Half 1 (total rounds < 12): Team A on startSideA; Half 2 (>= 12): sides swap!
+    const half1SideDir = startSideA === 'DEF' ? 1 : (startSideA === 'ATK' ? -1 : 0);
+    const econShift = econState === 'A_BUY' ? 0.22 : (econState === 'B_BUY' ? -0.22 : 0);
+    const curTotal = rA + rB;
+
+    const memo = {};
+    function pWin(a, b) {
+      if (a >= 13 && b < 12) return 1.0;
+      if (b >= 13 && a < 12) return 0.0;
+      if (a === 12 && b === 12) {
+        // Overtime win prob based on team strength
+        return 1 / (1 + Math.exp(-zRoundBase * 1.9));
+      }
+      if (a >= 13) return 1.0;
+      if (b >= 13) return 0.0;
+      const key = a + ',' + b;
+      if (memo[key] !== undefined) return memo[key];
+      const tot = a + b;
+      const sideDir = tot < 12 ? half1SideDir : -half1SideDir;
+      const pSide = Math.max(0.08, Math.min(0.92, 1 / (1 + Math.exp(-(zRoundBase + sideDir * defBias * 3.8 + (tot === curTotal ? econShift : 0))))));
+      const v = pSide * pWin(a + 1, b) + (1 - pSide) * pWin(a, b + 1);
+      memo[key] = v;
+      return v;
+    }
+
+    const liveMapP = Math.max(0.02, Math.min(0.98, pWin(rA, rB)));
+    const econLbl = econState === 'A_BUY' ? ' · A Full vs Eco' : (econState === 'B_BUY' ? ' · B Full vs Eco' : '');
+    return {
+      liveMapP: liveMapP,
+      summary: 'Live MR12 ' + rA + '-' + rB + (hit ? ' on ' + hit.name : '') + econLbl + ' → ' + (liveMapP * 100).toFixed(1) + '% Map'
+    };
   }
 
   function evaluateMapBias(gameType, mapName, sideA) {
@@ -716,6 +796,7 @@
     getMatchMap: getMatchMap,
     setMatchMap: setMatchMap,
     evaluateMapBias: evaluateMapBias,
+    evaluateLiveTacticalRounds: evaluateLiveTacticalRounds,
     calibrateEsportsProb: calibrateEsportsProb,
     getStats: function () {
       return {

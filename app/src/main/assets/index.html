@@ -356,9 +356,9 @@
 
       <!-- Quant Engine Transparency -->
       <div class="card-surface rounded-2xl p-4 space-y-2 text-xs text-gray-300">
-        <h2 class="text-sm font-black text-white">EdgeOS v5.0 Trained ML &amp; Loss-Prevention Architecture</h2>
+        <h2 class="text-sm font-black text-white">EdgeOS v6.0 Pro Quant &amp; Loss-Prevention Architecture</h2>
         <p><strong class="text-emerald-300">Loss-Prevention Shield:</strong> Multi-sport &amp; multi-book Cross-Book Arbitrage (DraftKings vs. Polymarket + all Odds API books), Live Hedge / Free-Roll Profit Lock calculator, uncertainty-adjusted &frac18;-Kelly (&le;2% cap), -EV juice warnings, and daily stop-loss + loss-streak tilt lock.</p>
-        <p><strong class="text-cyan-300">Walk-Forward Trained v5.0 Models:</strong> Trained on 3,951 real 2025–2026 finished games with Prior-Anchored Residual ML &amp; Platt calibration, learned market-blend weights, Star-Player Injury Impact weighting (leaders/QB/goalie detection), CS2/VALORANT map-pool side bias, and 5v5 Draft Analyzer.</p>
+        <p><strong class="text-cyan-300">Pro v6.0 Trained Models:</strong> Walk-forward trained on 3,951 real games (+ weekly GitHub auto-retrain), NHL starting goalie GSAA, Soccer live xG + red cards, outdoor wind/rain weather &amp; Denver/Utah altitude, 3-in-4 fatigue, calibrated Spread (ATS) &amp; Over/Under Totals edges, Star-Player Injury Impact, 2,216-pair Dota 2 Hero Counter-Pick Matrix, and CS2/VALORANT Live MR12 Round + Economy DP.</p>
       </div>
     </section>
 
@@ -611,6 +611,7 @@
   </nav>
 
   <script src="./trained_weights_v5.js"></script>
+  <script src="./v6_quant_data.js"></script>
   <script src="./sports_quant.js"></script>
   <script src="./esports_quant.js"></script>
   <script>
@@ -1440,8 +1441,9 @@
           }
         }
 
-        // CS2 & VALORANT Map-Pool Side Bias (CT/DEF vs T/ATK)
+        // CS2 & VALORANT Map-Pool Side Bias + Live MR12 Round/Economy DP
         let mapInfo = null;
+        let liveTac = null;
         let zMap = 0;
         if (window.EdgeOSEsportsQuant && (match.league === 'CS2' || match.league === 'VALORANT')) {
           const mp = window.EdgeOSEsportsQuant.getMatchMap(match.id);
@@ -1449,9 +1451,15 @@
             mapInfo = window.EdgeOSEsportsQuant.evaluateMapBias(match.league, mp.map, mp.sideA);
             zMap = mapInfo.zShift || 0;
           }
+          if (mp && (mp.rA || mp.rB) && typeof window.EdgeOSEsportsQuant.evaluateLiveTacticalRounds === 'function') {
+            liveTac = window.EdgeOSEsportsQuant.evaluateLiveTacticalRounds(
+              match.league, mp.rA, mp.rB, mp.sideA, mp.map, mp.econ, clampProb(invLogit(zPrior + zDraft))
+            );
+          }
         }
 
         let singleMapP = clampProb(invLogit(zPrior + zDraft + zMap));
+        const curMapLiveP = liveTac ? liveTac.liveMapP : null;
         const ratingTag = (gA.dynamic || gB.dynamic) ? 'Live Glicko-2' : 'Glicko-2';
 
         // Live OpenDota Gold-Lead & Kill-Diff Logistic Update
@@ -1468,7 +1476,9 @@
         if (draftInfo && draftInfo.summary) {
           liveNote += ' · ' + draftInfo.summary;
         }
-        if (mapInfo && mapInfo.summary) {
+        if (liveTac && liveTac.summary) {
+          liveNote += ' · ' + liveTac.summary;
+        } else if (mapInfo && mapInfo.summary) {
           liveNote += ' · ' + mapInfo.summary;
         }
 
@@ -1481,7 +1491,7 @@
         if (curB >= need) return { modelPA: 0.01, ciHalf: 1.0, detail: 'Series clinched', gA, gB, draftInfo, mapInfo };
 
         const trials = 2500;
-        const rng = mulberry32(hashStr(match.id + ':' + curA + ':' + curB + ':' + Math.round(singleMapP * 1000)));
+        const rng = mulberry32(hashStr(match.id + ':' + curA + ':' + curB + ':' + Math.round((curMapLiveP || singleMapP) * 1000)));
         let winsA = 0;
         const mapPoolStd = 0.075; // Map pick/ban variance per map
 
@@ -1489,10 +1499,15 @@
           let wA = curA, wB = curB;
           let mapIdx = 0;
           while (wA < need && wB < need && mapIdx < bo + 2) {
-            const u1 = Math.max(1e-6, rng());
-            const u2 = rng();
-            const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
-            const mapP = clampProb(singleMapP + z * mapPoolStd);
+            let mapP;
+            if (mapIdx === 0 && curMapLiveP !== null) {
+              mapP = curMapLiveP;
+            } else {
+              const u1 = Math.max(1e-6, rng());
+              const u2 = rng();
+              const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+              mapP = clampProb(singleMapP + z * mapPoolStd);
+            }
             if (rng() < mapP) wA++; else wB++;
             mapIdx++;
           }
@@ -1500,7 +1515,7 @@
         }
 
         let modelPA = clampProb(winsA / trials);
-        if (!match.isLive && window.EdgeOSEsportsQuant && typeof window.EdgeOSEsportsQuant.calibrateEsportsProb === 'function') {
+        if (!match.isLive && curMapLiveP === null && window.EdgeOSEsportsQuant && typeof window.EdgeOSEsportsQuant.calibrateEsportsProb === 'function') {
           const cal = window.EdgeOSEsportsQuant.calibrateEsportsProb(match.league, modelPA, match.rankA, match.rankB, bo);
           if (cal && cal.calibrated) {
             modelPA = cal.prob;
@@ -1515,7 +1530,7 @@
           gA: gA,
           gB: gB,
           draftInfo: draftInfo,
-          mapInfo: mapInfo
+          mapInfo: liveTac ? { summary: liveTac.summary, edgePct: (liveTac.liveMapP - 0.5) * 100 } : mapInfo
         };
       }
 
@@ -1565,9 +1580,10 @@
           const stA = SQ ? SQ.lookupTeamStanding(stKey, m.teamA) : null;
           const stB = SQ ? SQ.lookupTeamStanding(stKey, m.teamB) : null;
 
-          // Star-Player Weighted Injury & B2B rest adjustments from Deep Event Intel
+          // Star-Player Weighted Injury, B2B/3-in-4 Fatigue, Weather & Altitude from Deep Event Intel
           let injOutA = 0, injOutB = 0, starOutA = 0, starOutB = 0, injDiff = 0;
-          let b2bA = false, b2bB = false, restDiff = 0;
+          let b2bA = false, b2bB = false, f3in4A = false, f3in4B = false, restDiff = 0;
+          let weatherTotalDelta = 0, altitudeAdj = 0, goalieDiff = 0;
           if (intel && SQ) {
             const iA = SQ.lookupIntelTeam(intel.injuries, m.teamA);
             const iB = SQ.lookupIntelTeam(intel.injuries, m.teamB);
@@ -1587,7 +1603,29 @@
             const rB = SQ.lookupIntelTeam(intel.rest, m.teamB);
             if (rA && rA.isB2B) { b2bA = true; restDiff -= 0.032; }
             if (rB && rB.isB2B) { b2bB = true; restDiff += 0.032; }
+            if (rA && rA.is3in4 && !b2bA) { f3in4A = true; restDiff -= 0.018; }
+            if (rB && rB.is3in4 && !b2bB) { f3in4B = true; restDiff += 0.018; }
+
+            // High-altitude home boost (Denver / Salt Lake City) & outdoor wind/rain total penalty
+            if (intel.venueInfo) {
+              if (intel.venueInfo.isHighAltitude && (lg === 'NBA' || lg === 'NFL' || lg === 'NHL')) {
+                altitudeAdj = lg === 'NBA' ? 1.1 : (lg === 'NFL' ? 0.8 : 0.12);
+                notes.push('Altitude');
+              }
+              if (intel.venueInfo.weatherTotalDelta) {
+                weatherTotalDelta = intel.venueInfo.weatherTotalDelta;
+                notes.push('Weather');
+              }
+            }
+
+            // NHL Starting Goalie GSAA differential
+            if (lg === 'NHL' && intel.goalies && intel.goalies.home && intel.goalies.away) {
+              goalieDiff = Math.max(-0.65, Math.min(0.65, (intel.goalies.home.gsaa || 0) - (intel.goalies.away.gsaa || 0)));
+              if (Math.abs(goalieDiff) >= 0.08) notes.push('GoalieGSAA');
+            }
           }
+
+          let projTotal = null;
 
           if (cfg.model === 'poisson') {
             const splitA = SQ ? SQ.parseSplitWinPct(m.recordsRawA, 'home') : null;
@@ -1612,20 +1650,38 @@
               const clubDiff = (lg === 'SOCCER' && SQ) ? (SQ.lookupSoccerClubPrior(m.teamA) - SQ.lookupSoccerClubPrior(m.teamB)) : 0;
               if (clubDiff !== 0) notes.push('ClubTier');
               notes.push('LiveStandings');
-              rateA = Math.max(0.42, baseA + cfg.hfaRate * 0.5 + clubDiff * 0.25 + splitAdj + formDelta * 0.35 + (injDiff + restDiff) * 1.6);
-              rateB = Math.max(0.42, baseB - cfg.hfaRate * 0.5 - clubDiff * 0.25 - splitAdj - formDelta * 0.35 - (injDiff + restDiff) * 1.6);
+              rateA = Math.max(0.42, baseA + cfg.hfaRate * 0.5 + clubDiff * 0.25 + splitAdj + formDelta * 0.35 + (injDiff + restDiff) * 1.6 + altitudeAdj * 0.5 - (goalieDiff < 0 ? 0 : 0) + (lg === 'NHL' ? -(intel && intel.goalies && intel.goalies.away ? (intel.goalies.away.gsaa || 0) * 0.6 : 0) : 0));
+              rateB = Math.max(0.42, baseB - cfg.hfaRate * 0.5 - clubDiff * 0.25 - splitAdj - formDelta * 0.35 - (injDiff + restDiff) * 1.6 - altitudeAdj * 0.5 + (lg === 'NHL' ? -(intel && intel.goalies && intel.goalies.home ? (intel.goalies.home.gsaa || 0) * 0.6 : 0) : 0));
             } else {
               let strDiff = (recA.wp - recB.wp);
               if (splitA && splitB) strDiff = 0.7 * strDiff + 0.3 * (splitA.wp - splitB.wp);
               const clubDiff = (lg === 'SOCCER' && SQ) ? (SQ.lookupSoccerClubPrior(m.teamA) - SQ.lookupSoccerClubPrior(m.teamB)) : 0;
               if (clubDiff !== 0) notes.push('ClubTier');
-              rateA = Math.max(0.42, cfg.baseRate + cfg.hfaRate * 0.5 + clubDiff * 0.35 + strDiff * 0.65 + formDelta * 0.35 + (injDiff + restDiff) * 1.6);
-              rateB = Math.max(0.42, cfg.baseRate - cfg.hfaRate * 0.5 - clubDiff * 0.35 - strDiff * 0.65 - formDelta * 0.35 - (injDiff + restDiff) * 1.6);
+              rateA = Math.max(0.42, cfg.baseRate + cfg.hfaRate * 0.5 + clubDiff * 0.35 + strDiff * 0.65 + formDelta * 0.35 + (injDiff + restDiff) * 1.6 + goalieDiff * 0.45);
+              rateB = Math.max(0.42, cfg.baseRate - cfg.hfaRate * 0.5 - clubDiff * 0.35 - strDiff * 0.65 - formDelta * 0.35 - (injDiff + restDiff) * 1.6 - goalieDiff * 0.45);
             }
-            const res = poissonLiveWinProb(m.scoreA || 0, m.scoreB || 0, rateA, rateB, m.remainFrac, cfg.allowDraw);
+
+            // Live Soccer xG Pressure & Red-Card Adjustment
+            if (lg === 'SOCCER' && m.isLive && intel && intel.soccerLive && SQ) {
+              const sA = SQ.lookupIntelTeam(intel.soccerLive, m.teamA);
+              const sB = SQ.lookupIntelTeam(intel.soccerLive, m.teamB);
+              if (sA && sB) {
+                const elapsed = Math.max(0.15, 1.0 - (m.remainFrac || 0.5));
+                const xgRateA = Math.min(3.5, sA.xg / elapsed);
+                const xgRateB = Math.min(3.5, sB.xg / elapsed);
+                rateA = Math.max(0.25, 0.65 * rateA + 0.35 * xgRateA - (sA.reds || 0) * 0.55 + (sB.reds || 0) * 0.30);
+                rateB = Math.max(0.25, 0.65 * rateB + 0.35 * xgRateB - (sB.reds || 0) * 0.55 + (sA.reds || 0) * 0.30);
+                notes.push('LiveXG');
+              }
+            }
+
+            const rfP = m.remainFrac || 1.0;
+            projMargin = (m.scoreA || 0) - (m.scoreB || 0) + (rateA - rateB) * rfP;
+            projTotal = (m.scoreA || 0) + (m.scoreB || 0) + (rateA + rateB) * rfP;
+            const res = poissonLiveWinProb(m.scoreA || 0, m.scoreB || 0, rateA, rateB, rfP, cfg.allowDraw);
             quantPA = res.pA;
             drawP = res.pDraw;
-            formulaLabel = 'Skellam-Poisson (' + rateA.toFixed(2) + ' vs ' + rateB.toFixed(2) + ' exp, ' + Math.round((m.remainFrac || 1) * 100) + '% left' + (notes.length ? ' · ' + notes.join('+') : '') + ')';
+            formulaLabel = 'Skellam-Poisson (' + rateA.toFixed(2) + ' vs ' + rateB.toFixed(2) + ' exp, ' + Math.round(rfP * 100) + '% left' + (notes.length ? ' · ' + notes.join('+') : '') + ')';
           } else {
             const eloMargin = lookupSportsPrior(m.teamA) - lookupSportsPrior(m.teamB);
             let preMargin;
@@ -1654,15 +1710,17 @@
               preMargin += (splitA.wp - splitB.wp) * cfg.ptsScale * 0.14;
               notes.push('Splits');
             }
-            // Apply Star-Weighted Injury & B2B rest adjustments on points scale
+            // Apply Star-Weighted Injury, Altitude & B2B/3-in-4 rest adjustments on points scale
             if (injDiff !== 0) {
               preMargin += injDiff * cfg.sigma * 2.2;
               notes.push((starOutA || starOutB ? 'StarInj(' : 'Inj(') + injOutA + '/' + injOutB + ')');
             }
             if (restDiff !== 0) {
               preMargin += restDiff * cfg.sigma * 1.8;
-              notes.push(b2bA ? 'A:B2B' : 'B:B2B');
+              notes.push(b2bA ? 'A:B2B' : (b2bB ? 'B:B2B' : (f3in4A ? 'A:3in4' : 'B:3in4')));
             }
+            if (altitudeAdj !== 0) preMargin += altitudeAdj;
+
             const rf = m.remainFrac || 1.0;
             quantPA = sternLiveWinProb(m.scoreA || 0, m.scoreB || 0, preMargin, cfg.sigma, rf);
             // College SOS fix: blend ESPN FPI/BPI 65% into quantPA when available
@@ -1671,6 +1729,11 @@
               notes.push('FPI/BPI');
             }
             projMargin = (m.scoreA || 0) - (m.scoreB || 0) + (preMargin * rf);
+            if (stA && stB && stA.avgPf > 0 && stB.avgPf > 0) {
+              const fatigueTotDrop = ((b2bA ? 1.8 : (f3in4A ? 1.0 : 0)) + (b2bB ? 1.8 : (f3in4B ? 1.0 : 0))) * (lg === 'NBA' ? 1.0 : 0.35);
+              const preTotal = ((stA.avgPf + stB.avgPa) + (stB.avgPf + stA.avgPa)) * 0.5 + weatherTotalDelta - fatigueTotDrop;
+              projTotal = (m.scoreA || 0) + (m.scoreB || 0) + (preTotal * rf);
+            }
             formulaLabel = 'Stern Diffusion (prior ' + (preMargin >= 0 ? '+' : '') + preMargin.toFixed(1) + ', σ=' + cfg.sigma + ', ' + Math.round(rf * 100) + '% left' + (notes.length ? ' · ' + notes.join('+') : '') + ')';
           }
 
@@ -1714,6 +1777,11 @@
           }
         }
 
+        // Calibrated Spread (ATS) & Total (Over/Under) Edge Evaluation (v6.0)
+        const spreadTotal = (SQ && typeof SQ.evaluateSpreadAndTotal === 'function')
+          ? SQ.evaluateSpreadAndTotal(lg, projMargin, typeof projTotal === 'number' ? projTotal : null, m.spread, m.overUnder, m.remainFrac, m.teamA, m.teamB)
+          : { spread: null, total: null };
+
         const pickIsA = finalPA >= (1 - finalPA - drawP);
         const pickTeam = pickIsA ? m.teamA : m.teamB;
         const pickProb = pickIsA ? finalPA : Math.max(0.01, 1 - finalPA - drawP);
@@ -1736,6 +1804,7 @@
           stake: kelly.stake,
           ciHalf: ciHalf,
           projMargin: projMargin,
+          spreadTotal: spreadTotal,
           formulaLabel: formulaLabel,
           intel: intel,
           trapWarning: null,
@@ -3204,6 +3273,18 @@
                 '<div class="shrink-0">' + edgeBadge + '</div>' +
               '</div>' +
 
+              // Calibrated Spread (ATS) & Total (Over/Under) Edge Strip (v6.0)
+              (ev.spreadTotal && ((ev.spreadTotal.spread && ev.spreadTotal.spread.isPlay) || (ev.spreadTotal.total && ev.spreadTotal.total.isPlay)) ? (
+                '<div class="flex flex-wrap gap-1.5 text-[10px]">' +
+                  (ev.spreadTotal.spread && ev.spreadTotal.spread.isPlay ? (
+                    '<span class="px-2 py-1 rounded-xl bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 font-black font-mono-num">ATS: ' + esc(ev.spreadTotal.spread.pickLabel) + ' (' + ev.spreadTotal.spread.coverProb.toFixed(1) + '% · +' + ev.spreadTotal.spread.evPct.toFixed(1) + '% EV)</span>'
+                  ) : '') +
+                  (ev.spreadTotal.total && ev.spreadTotal.total.isPlay ? (
+                    '<span class="px-2 py-1 rounded-xl bg-amber-400/15 border border-amber-400/35 text-amber-200 font-black font-mono-num">O/U: ' + esc(ev.spreadTotal.total.pickLabel) + ' (Proj ' + ev.spreadTotal.total.projTotal + ' · ' + ev.spreadTotal.total.prob.toFixed(1) + '%)</span>'
+                  ) : '') +
+                '</div>'
+              ) : '') +
+
               // Action Row
               '<div class="flex items-center justify-between gap-2">' +
                 '<div class="flex items-center gap-1.5 flex-wrap">' +
@@ -3222,7 +3303,7 @@
                   ) : '') +
                   (((m.league === 'CS2' || m.league === 'VALORANT') && window.EdgeOSEsportsQuant) ? (
                     '<button type="button" data-toggle-map="' + esc(m.id) + '" class="m3-ripple text-[11px] font-extrabold text-emerald-300 px-2.5 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-400/35">' +
-                      (state.mapOpen[m.id] ? 'Close Map' : (ev.mapInfo && ev.mapInfo.summary ? ('Map (' + (ev.mapInfo.edgePct >= 0 ? '+' : '') + ev.mapInfo.edgePct.toFixed(1) + '%)') : 'Map Pool')) +
+                      (state.mapOpen[m.id] ? 'Close Map' : (ev.mapInfo && ev.mapInfo.summary ? ('Live Map (' + (ev.mapInfo.edgePct >= 0 ? '+' : '') + ev.mapInfo.edgePct.toFixed(1) + '%)') : 'Map &amp; Live MR12')) +
                     '</button>'
                   ) : '') +
                   (isLol ? '<button type="button" data-toggle-lol-live="' + esc(m.id) + '" class="m3-ripple text-[11px] font-extrabold text-amber-300 px-2.5 py-1.5 rounded-xl bg-amber-400/15 border border-amber-400/30">' + (lolLiveOn ? 'Close Live' : (lolSt.auto ? 'Auto Live ✓' : 'Live Gold')) + '</button>' : '') +
@@ -3236,7 +3317,7 @@
                 '</div>' +
               '</div>' +
 
-              // Interactive CS2 / VALORANT Map-Pool Side-Bias Selector
+              // Interactive CS2 / VALORANT Map-Pool Side-Bias & Live MR12 Round/Economy DP Panel
               (((m.league === 'CS2' || m.league === 'VALORANT') && state.mapOpen[m.id] && window.EdgeOSEsportsQuant) ? (function() {
                 const mp = window.EdgeOSEsportsQuant.getMatchMap(m.id);
                 const pool = window.EdgeOSEsportsQuant.getMapPool(m.league);
@@ -3248,13 +3329,18 @@
                 }).join('');
                 return (
                   '<div class="rounded-2xl bg-black/80 border border-emerald-400/35 p-3 space-y-2 text-[11px]">' +
-                    '<div class="font-black text-emerald-300">' + esc(m.league) + ' Map-Pool &amp; Side Calibration</div>' +
-                    (mEval.summary ? '<div class="text-[11px] font-mono-num font-bold text-emerald-300">' + esc(mEval.summary) + '</div>' : '<div class="text-[10px] text-gray-400">Pick current map + starting side for ' + esc(m.teamA) + ' to calibrate side momentum.</div>') +
+                    '<div class="font-black text-emerald-300">' + esc(m.league) + ' Map-Pool &amp; Live MR12 Round DP</div>' +
+                    (ev.mapInfo && ev.mapInfo.summary ? '<div class="text-[11px] font-mono-num font-bold text-emerald-300">' + esc(ev.mapInfo.summary) + '</div>' : (mEval.summary ? '<div class="text-[11px] font-mono-num font-bold text-emerald-300">' + esc(mEval.summary) + '</div>' : '<div class="text-[10px] text-gray-400">Pick map, starting side &amp; optional live MR12 round score (auto-swaps sides at round 12).</div>')) +
                     '<select data-map-select="' + esc(m.id) + '" class="w-full bg-[#0B0F17] border border-white/15 rounded-lg px-2 py-1.5 text-[11px] text-white">' + opts + '</select>' +
                     '<div class="grid grid-cols-3 gap-1.5">' +
                       '<button type="button" data-map-side="' + esc(m.id) + '" data-side="DEF" class="py-1.5 rounded-lg font-bold ' + (mp.sideA === 'DEF' ? 'bg-emerald-500 text-black' : 'bg-white/5 text-gray-300') + '">' + defLbl + '</button>' +
                       '<button type="button" data-map-side="' + esc(m.id) + '" data-side="none" class="py-1.5 rounded-lg font-bold ' + (mp.sideA === 'none' ? 'bg-white text-black' : 'bg-white/5 text-gray-300') + '">Neutral</button>' +
                       '<button type="button" data-map-side="' + esc(m.id) + '" data-side="ATK" class="py-1.5 rounded-lg font-bold ' + (mp.sideA === 'ATK' ? 'bg-amber-400 text-black' : 'bg-white/5 text-gray-300') + '">' + atkLbl + '</button>' +
+                    '</div>' +
+                    '<div class="grid grid-cols-3 gap-2 pt-1 border-t border-white/10">' +
+                      '<label class="block"><span class="text-[10px] text-gray-400">' + esc(m.teamA.slice(0, 10)) + ' Rds</span><input type="number" min="0" max="13" value="' + (mp.rA || 0) + '" data-map-round="A" data-map-id="' + esc(m.id) + '" class="mt-0.5 w-full bg-[#0B0F17] border border-white/15 rounded-lg px-2 py-1 text-white font-mono-num" /></label>' +
+                      '<label class="block"><span class="text-[10px] text-gray-400">' + esc(m.teamB.slice(0, 10)) + ' Rds</span><input type="number" min="0" max="13" value="' + (mp.rB || 0) + '" data-map-round="B" data-map-id="' + esc(m.id) + '" class="mt-0.5 w-full bg-[#0B0F17] border border-white/15 rounded-lg px-2 py-1 text-white font-mono-num" /></label>' +
+                      '<label class="block"><span class="text-[10px] text-gray-400">Next Buy</span><select data-map-econ="' + esc(m.id) + '" class="mt-0.5 w-full bg-[#0B0F17] border border-white/15 rounded-lg px-1.5 py-1 text-white"><option value="even"' + ((mp.econ || 'even') === 'even' ? ' selected' : '') + '>Even</option><option value="A_BUY"' + (mp.econ === 'A_BUY' ? ' selected' : '') + '>A Full</option><option value="B_BUY"' + (mp.econ === 'B_BUY' ? ' selected' : '') + '>B Full</option></select></label>' +
                     '</div>' +
                   '</div>'
                 );
@@ -3353,13 +3439,40 @@
                       rows.push('<div class="flex justify-between gap-2"><span class="text-gray-400">Star-Weighted Injuries:</span><span class="font-mono-num text-amber-200 text-right">' + iText + '</span></div>');
                     }
                     const rText = [];
-                    if (restA && restA.hoursSinceLast !== null) rText.push(esc(m.teamA.split(' ').slice(-1)[0]) + ' ' + restA.hoursSinceLast + 'h' + (restA.isB2B ? ' B2B' : ''));
-                    if (restB && restB.hoursSinceLast !== null) rText.push(esc(m.teamB.split(' ').slice(-1)[0]) + ' ' + restB.hoursSinceLast + 'h' + (restB.isB2B ? ' B2B' : ''));
+                    if (restA && restA.hoursSinceLast !== null) rText.push(esc(m.teamA.split(' ').slice(-1)[0]) + ' ' + restA.hoursSinceLast + 'h' + (restA.isB2B ? ' B2B' : (restA.is3in4 ? ' 3in4' : '')));
+                    if (restB && restB.hoursSinceLast !== null) rText.push(esc(m.teamB.split(' ').slice(-1)[0]) + ' ' + restB.hoursSinceLast + 'h' + (restB.isB2B ? ' B2B' : (restB.is3in4 ? ' 3in4' : '')));
                     if (rText.length) {
-                      rows.push('<div class="flex justify-between gap-2"><span class="text-gray-400">Rest Window:</span><span class="font-mono-num text-gray-200 text-right">' + rText.join(' · ') + '</span></div>');
+                      rows.push('<div class="flex justify-between gap-2"><span class="text-gray-400">Rest / Fatigue:</span><span class="font-mono-num text-gray-200 text-right">' + rText.join(' · ') + '</span></div>');
+                    }
+                    if (ev.intel.goalies && (ev.intel.goalies.home || ev.intel.goalies.away)) {
+                      const gh = ev.intel.goalies.home, ga = ev.intel.goalies.away;
+                      const gStr = [
+                        gh ? (esc(gh.name) + (gh.svPct ? ' .' + Math.round(gh.svPct * 1000) : '')) : '',
+                        ga ? (esc(ga.name) + (ga.svPct ? ' .' + Math.round(ga.svPct * 1000) : '')) : ''
+                      ].filter(Boolean).join(' vs ');
+                      if (gStr) rows.push('<div class="flex justify-between gap-2"><span class="text-gray-400">Starting Goalies:</span><span class="font-mono-num text-cyan-300 text-right">' + gStr + '</span></div>');
+                    }
+                    if (ev.intel.venueInfo && (ev.intel.venueInfo.weatherNote || ev.intel.venueInfo.isHighAltitude)) {
+                      const vStr = [ev.intel.venueInfo.isHighAltitude ? 'High Altitude' : '', ev.intel.venueInfo.weatherNote].filter(Boolean).join(' · ');
+                      rows.push('<div class="flex justify-between gap-2"><span class="text-gray-400">Weather / Venue:</span><span class="font-mono-num text-amber-200 text-right">' + esc(vStr) + '</span></div>');
+                    }
+                    if (ev.intel.soccerLive && window.EdgeOSSportsQuant) {
+                      const sA = window.EdgeOSSportsQuant.lookupIntelTeam(ev.intel.soccerLive, m.teamA);
+                      const sB = window.EdgeOSSportsQuant.lookupIntelTeam(ev.intel.soccerLive, m.teamB);
+                      if (sA && sB) {
+                        rows.push('<div class="flex justify-between gap-2"><span class="text-gray-400">Live xG / Shots:</span><span class="font-mono-num text-emerald-300 text-right">xG ' + sA.xg.toFixed(2) + ' vs ' + sB.xg.toFixed(2) + ' (SOT ' + sA.sot + '-' + sB.sot + ((sA.reds || sB.reds) ? ' · Red ' + sA.reds + '-' + sB.reds : '') + ')</span></div>');
+                      }
                     }
                     return rows.join('');
                   })() : '') +
+                  (ev.spreadTotal && (ev.spreadTotal.spread || ev.spreadTotal.total) ? (
+                    '<div class="flex justify-between gap-2"><span class="text-gray-400">Spread / Total (-110):</span><span class="font-mono-num text-cyan-200 text-right">' +
+                      [
+                        ev.spreadTotal.spread ? (esc(ev.spreadTotal.spread.pickLabel) + ' ' + ev.spreadTotal.spread.coverProb.toFixed(1) + '%') : '',
+                        ev.spreadTotal.total ? (esc(ev.spreadTotal.total.pickLabel) + ' ' + ev.spreadTotal.total.prob.toFixed(1) + '%') : ''
+                      ].filter(Boolean).join(' · ') +
+                    '</span></div>'
+                  ) : '') +
                   (ev.breakevenPct ? (
                     '<div class="flex justify-between gap-2"><span class="text-gray-400">Breakeven Win Rate:</span><span class="font-mono-num ' + (ev.winsPerLoss >= 3 ? 'text-amber-300 font-bold' : 'text-gray-200') + '">' + ev.breakevenPct.toFixed(1) + '%' + (ev.winsPerLoss >= 2 ? (' (1 loss = ' + ev.winsPerLoss.toFixed(1) + ' wins)') : '') + '</span></div>'
                   ) : '') +
@@ -3935,7 +4048,25 @@
         if (mapSel && window.EdgeOSEsportsQuant) {
           const id = mapSel.getAttribute('data-map-select');
           const cur = window.EdgeOSEsportsQuant.getMatchMap(id);
-          window.EdgeOSEsportsQuant.setMatchMap(id, mapSel.value, cur.sideA === 'none' ? 'DEF' : cur.sideA);
+          window.EdgeOSEsportsQuant.setMatchMap(id, mapSel.value, cur.sideA === 'none' ? 'DEF' : cur.sideA, cur.rA, cur.rB, cur.econ);
+          renderMatches();
+          return;
+        }
+        const mapRd = e.target.closest('[data-map-round]');
+        if (mapRd && window.EdgeOSEsportsQuant) {
+          const id = mapRd.getAttribute('data-map-id');
+          const side = mapRd.getAttribute('data-map-round');
+          const cur = window.EdgeOSEsportsQuant.getMatchMap(id);
+          const v = Math.max(0, Math.min(13, Number(mapRd.value) || 0));
+          window.EdgeOSEsportsQuant.setMatchMap(id, cur.map, cur.sideA, side === 'A' ? v : cur.rA, side === 'B' ? v : cur.rB, cur.econ);
+          renderMatches();
+          return;
+        }
+        const mapEcon = e.target.closest('[data-map-econ]');
+        if (mapEcon && window.EdgeOSEsportsQuant) {
+          const id = mapEcon.getAttribute('data-map-econ');
+          const cur = window.EdgeOSEsportsQuant.getMatchMap(id);
+          window.EdgeOSEsportsQuant.setMatchMap(id, cur.map, cur.sideA, cur.rA, cur.rB, mapEcon.value);
           renderMatches();
           return;
         }
