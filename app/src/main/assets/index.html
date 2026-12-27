@@ -209,7 +209,7 @@
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
         <div class="card-surface rounded-2xl p-3">
           <div class="text-[10px] font-bold uppercase tracking-wider text-gray-400">Paper Bankroll</div>
-          <div id="kpiPaperBankroll" class="text-lg font-black text-emerald-400 font-mono-num mt-0.5">$1,000</div>
+          <div id="kpiPaperBankroll" class="text-lg font-black text-emerald-400 font-mono-num mt-0.5">&#8369;1,000</div>
           <div id="kpiRecord" class="text-[11px] text-gray-400 font-mono-num">0W - 0L · 0%</div>
         </div>
         <div class="card-surface rounded-2xl p-3">
@@ -2275,6 +2275,15 @@
             const away = comp.competitors.find(c => c.homeAway === 'away') || comp.competitors[1];
             const teamA = home.team ? (home.team.displayName || home.team.shortDisplayName || home.team.name) : 'Home';
             const teamB = away.team ? (away.team.displayName || away.team.shortDisplayName || away.team.name) : 'Away';
+            // Skip placeholder TBD/TBA slots and off-season games >14 days away
+            if (/^(tbd|tba|winner|loser|unknown)$/i.test(String(teamA || '').trim()) || /^(tbd|tba|winner|loser|unknown)$/i.test(String(teamB || '').trim())) continue;
+            if (ev.date && statusState !== 'in') {
+              const evMs = new Date(ev.date).getTime();
+              if (!isNaN(evMs)) {
+                const diffMs = evMs - Date.now();
+                if (diffMs > 14 * 86400000 || diffMs < -4 * 3600000) continue;
+              }
+            }
             const recA = home.records && home.records[0] ? home.records[0].summary : '';
             const recB = away.records && away.records[0] ? away.records[0].summary : '';
 
@@ -2435,6 +2444,8 @@
 
         let tA = String(outcomes[0]).trim();
         let tB = String(outcomes[1]).trim();
+        // Reject Over/Under, Draw, and generic non-team outcomes
+        if (/^(over|under|draw|tie|even|odd)$/i.test(tA) || /^(over|under|draw|tie|even|odd)$/i.test(tB)) return null;
         if ((tA.toLowerCase() === 'yes' && tB.toLowerCase() === 'no') || (tA.toLowerCase() === 'no' && tB.toLowerCase() === 'yes')) {
           const vsMatch = title.match(/([A-Za-z0-9 .\-']+?)\s+(?:vs\.?|v\.?)\s+([A-Za-z0-9 .\-']+)/i);
           if (vsMatch) {
@@ -2444,6 +2455,8 @@
             return null;
           }
         }
+        if (/^(yes|no|tbd|over|under|draw)$/i.test(tA) || /^(yes|no|tbd|over|under|draw)$/i.test(tB)) return null;
+        if (tA.length > 42 || tB.length > 42 || tA.includes('?') || tB.includes('?')) return null;
         return { teamA: tA, teamB: tB, rawMarketA: p0, rawMarketB: p1 };
       }
 
@@ -2477,7 +2490,8 @@
               if (!ev || seen.has(ev.id)) return;
               seen.add(ev.id);
               const title = String(ev.title || '');
-              if (title.includes('More Markets')) return;
+              // Skip derivative prop/totals/corners/exact-score markets (keep clean H2H match winners only)
+              if (/\b(More Markets|Exact Score|Correct Score|Total Corners|Total Goals|Total Points|Total Maps|Total Rounds|Both Teams|Clean Sheet|Halftime|First Half|1st Half|Handicap|Spread|Over\/Under|O\/U|Draw No Bet|First Blood|Kills|Cards|Player Props?)\b/i.test(title)) return;
               const mkts = ev.markets || [];
               if (!mkts.length) return;
               const parsed = parsePolymarketMatchup(title, mkts[0]);
@@ -2517,8 +2531,9 @@
                 const parsedMs = new Date(normIso).getTime();
                 if (!isNaN(parsedMs)) {
                   realStartIso = new Date(parsedMs).toISOString();
-                  // Drop stale games whose tip-off was >5h ago (unless flagged live)
-                  if (!ev.live && (Date.now() - parsedMs) > 5 * 3600000) return;
+                  const diffMs = parsedMs - Date.now();
+                  // Drop stale games (>3h past tip-off unless live) and far-future >14d futures
+                  if ((!ev.live && diffMs < -3 * 3600000) || diffMs > 14 * 86400000) return;
                 }
               }
 
@@ -2564,12 +2579,13 @@
           const data = await fetchWithTimeout('https://api.opendota.com/api/live', 8000);
           const games = Array.isArray(data) ? data : [];
           const out = [];
-          // Filter to games with real team names or high-MMR pro lobbies
+          // Strictly filter to real pro matches with named teams (skip anonymous public ranked pubs)
           for (let i = 0; i < games.length && out.length < 15; i++) {
             const g = games[i];
-            if (!g.team_name_radiant && !g.team_name_dire && (g.spectators || 0) < 5) continue;
-            const teamA = g.team_name_radiant || ('Radiant (' + (g.average_mmr || 'Pro') + ' MMR)');
-            const teamB = g.team_name_dire || ('Dire (' + (g.average_mmr || 'Pro') + ' MMR)');
+            if (!g.team_name_radiant || !g.team_name_dire) continue;
+            const teamA = String(g.team_name_radiant).trim();
+            const teamB = String(g.team_name_dire).trim();
+            if (!teamA || !teamB) continue;
             const mins = Math.max(1, Math.round((g.game_time || 60) / 60));
             const matchId = 'opendota_' + (g.match_id || i);
 
@@ -3308,10 +3324,11 @@
             } else {
               sb.className = 'card-surface rounded-2xl px-3 py-2.5 border border-emerald-500/25 flex items-center justify-between gap-2';
               tEl.className = 'text-[11px] font-black text-emerald-300 truncate';
-              const netStr = (sh.todayNet >= 0 ? '+$' : '-$') + Math.round(Math.abs(sh.todayNet));
+              const cs = curSym();
+              const netStr = (sh.todayNet >= 0 ? ('+' + cs) : ('-' + cs)) + Math.round(Math.abs(sh.todayNet));
               tEl.innerHTML = '&#128737; Bankroll Shield Active · Today ' + netStr + ' · &frac18;-Kelly (&le;' + state.maxBetPct + '%)';
               sEl.className = 'text-[10px] text-gray-400 truncate';
-              sEl.textContent = 'Stop-Loss -' + state.dailyStopPct + '% · ' + state.maxLossStreak + '-Loss Tilt Lock · Open Risk $' + sh.openExposure;
+              sEl.textContent = 'Stop-Loss -' + state.dailyStopPct + '% · ' + state.maxLossStreak + '-Loss Tilt Lock · Open Risk ' + cs + sh.openExposure;
             }
           }
         }
@@ -3857,7 +3874,7 @@
                   (ev.breakevenPct ? (
                     '<div class="flex justify-between gap-2"><span class="text-gray-400">Breakeven Win Rate:</span><span class="font-mono-num ' + (ev.winsPerLoss >= 3 ? 'text-amber-300 font-bold' : 'text-gray-200') + '">' + ev.breakevenPct.toFixed(1) + '%' + (ev.winsPerLoss >= 2 ? (' (1 loss = ' + ev.winsPerLoss.toFixed(1) + ' wins)') : '') + '</span></div>'
                   ) : '') +
-                  '<div class="flex justify-between gap-2"><span class="text-gray-400">Safe Stake (&frac18;-Kelly, &le;' + state.maxBetPct + '%):</span><span class="font-mono-num ' + (ev.kellyPct > 0 ? 'text-emerald-300 font-bold' : 'text-amber-300 font-bold') + '">' + (ev.kellyPct > 0 ? (ev.kellyPct.toFixed(2) + '% ($' + ev.stake + ')') : '0% (No safe +EV edge)') + '</span></div>' +
+                  '<div class="flex justify-between gap-2"><span class="text-gray-400">Safe Stake (&frac18;-Kelly, &le;' + state.maxBetPct + '%):</span><span class="font-mono-num ' + (ev.kellyPct > 0 ? 'text-emerald-300 font-bold' : 'text-amber-300 font-bold') + '">' + (ev.kellyPct > 0 ? (ev.kellyPct.toFixed(2) + '% (' + curSym() + ev.stake + ')') : '0% (No safe +EV edge)') + '</span></div>' +
                 '</div>'
               ) : '') +
             '</article>'
@@ -4588,7 +4605,7 @@
         const v = Math.max(10, Number(e.target.value) || 1000);
         state.bankroll = v;
         writeStore('edgeos_bankroll', v);
-        showToast('Bankroll set to $' + v);
+        showToast('Bankroll set to ' + curSym() + v);
         renderAll();
       });
       document.getElementById('refreshSelect').addEventListener('change', function(e) {

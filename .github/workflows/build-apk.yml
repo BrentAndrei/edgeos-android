@@ -22,20 +22,20 @@ jobs:
       - name: Build EdgeOS Debug APK
         run: gradle assembleDebug --no-daemon
       - name: Copy Named APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk EdgeOS-v7.2-SharpPH-debug.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk EdgeOS-v7.3-SharpPH-debug.apk
       - name: Upload EdgeOS APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: EdgeOS-v7.2-SharpPH-APK
-          path: EdgeOS-v7.2-SharpPH-debug.apk
-      - name: Attach APK to v7.2 GitHub Release
+          name: EdgeOS-v7.3-SharpPH-APK
+          path: EdgeOS-v7.3-SharpPH-debug.apk
+      - name: Attach APK to v7.3 GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v7.2 >/dev/null 2>&1; then
-            gh release upload v7.2 EdgeOS-v7.2-SharpPH-debug.apk --clobber
+          if gh release view v7.3 >/dev/null 2>&1; then
+            gh release upload v7.3 EdgeOS-v7.3-SharpPH-debug.apk --clobber
           else
-            gh release create v7.2 EdgeOS-v7.2-SharpPH-debug.apk \
-              --title "EdgeOS v7.2 — Real Tip-Off Timestamps & Stale Market Filter" \
-              --notes "EdgeOS v7.2 — Fixes Polymarket NBA/Sports/Esports cards displaying market creation dates (e.g. Dec 13) instead of real game tip-off times (ev.startTime / gameStartTime), fixes chronological sorting so today's live/upcoming games appear first, and filters out ended or >5h-past stale markets."
+            gh release create v7.3 EdgeOS-v7.3-SharpPH-debug.apk \
+              --title "EdgeOS v7.3 — Full Data-Quality Cleanup (Zero Stale/Prop/TBD/Pub Clutter)" \
+              --notes "EdgeOS v7.3 — Removes non-H2H Polymarket derivative prop cards (Over/Under, Exact Score, Total Corners), filters out ESPN TBD vs TBD placeholders and off-season games >14 days out (Feb 2027 MLB / May 2027 WNBA), drops anonymous public ranked Dota 2 lobbies from Esports, tightens stale-game cutoff to 3h, and fixes all remaining hardcoded $ currency labels to PHP."
           fi
