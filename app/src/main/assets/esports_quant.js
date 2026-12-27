@@ -589,6 +589,10 @@
         });
       });
       counterEdge = Math.max(-0.14, Math.min(0.14, counterEdge * 0.55));
+    } else if (gNorm === 'MLBB' && listA.length && listB.length) {
+      const mlbbC = evaluateMlbbCounterEdge(listA, listB);
+      counterEdge = mlbbC.edge;
+      counterPairs = mlbbC.pairs;
     }
 
     const rawDiff = (sA.wrEdge + sA.synergy) - (sB.wrEdge + sB.synergy) + counterEdge;
@@ -775,6 +779,119 @@
     };
   }
 
+  // ==========================================================================
+  // 6. EDGEOS v7.0 MLBB (MPL PH) COUNTER-PICKS, LIVE OBJECTIVE & BO3/BO5 HANDICAPS
+  // ==========================================================================
+  const MLBB_COUNTERS = {
+    'phoveus:harith': 0.062, 'phoveus:benedetta': 0.058, 'phoveus:wanwan': 0.055, 'phoveus:joy': 0.060,
+    'phoveus:fanny': 0.052, 'phoveus:arlott': 0.048, 'phoveus:chou': 0.042, 'phoveus:mathilda': 0.040,
+    'khufra:fanny': 0.065, 'khufra:joy': 0.055, 'khufra:ling': 0.052, 'khufra:benedetta': 0.050, 'khufra:harith': 0.045,
+    'karrie:hylos': 0.058, 'karrie:gatotkaca': 0.052, 'karrie:edith': 0.048, 'karrie:terizla': 0.046,
+    'claude:hylos': 0.042, 'claude:tigreal': 0.036, 'moskov:wanwan': 0.035,
+    'faramis:gloo': 0.068, 'faramis:tigreal': 0.045, 'faramis:terizla': 0.042,
+    'vexana:gloo': 0.058, 'vexana:hylos': 0.038,
+    'valentina:faramis': 0.052, 'valentina:tigreal': 0.044, 'valentina:mathilda': 0.040,
+    'chip:angela': 0.045, 'chip:floryn': 0.042, 'mathilda:bruno': 0.038,
+    'hylos:bruno': 0.040, 'hylos:granger': 0.038, 'gatotkaca:bruno': 0.044,
+    'kalea:fanny': 0.050, 'kalea:ling': 0.048, 'kalea:claude': 0.042
+  };
+
+  function evaluateMlbbCounterEdge(listA, listB) {
+    let edge = 0, pairs = 0;
+    listA.forEach(function (hA) {
+      const a = String(hA.name || hA.id || '').toLowerCase();
+      listB.forEach(function (hB) {
+        const b = String(hB.name || hB.id || '').toLowerCase();
+        if (typeof MLBB_COUNTERS[a + ':' + b] === 'number') { edge += MLBB_COUNTERS[a + ':' + b]; pairs++; }
+        else if (typeof MLBB_COUNTERS[b + ':' + a] === 'number') { edge -= MLBB_COUNTERS[b + ':' + a]; pairs++; }
+      });
+    });
+    return { edge: Math.max(-0.14, Math.min(0.14, edge * 0.70)), pairs: pairs };
+  }
+
+  function evaluateMlbbLiveObjective(goldLeadA, turretDiffA, turtleDiffA, lordState, gameMins, preMapP) {
+    const mins = Math.max(2, Math.min(35, Number(gameMins) || 8));
+    const gold = Number(goldLeadA) || 0; // positive = Team A gold lead
+    const tur = Math.max(-9, Math.min(9, Number(turretDiffA) || 0));
+    const turt = Math.max(-3, Math.min(3, Number(turtleDiffA) || 0));
+    const pPre = Math.max(0.12, Math.min(0.88, Number(preMapP) || 0.50));
+    const zPre = Math.log(pPre / (1 - pPre)) * Math.exp(-mins / 16.0);
+    // In MLBB (12-18 min average pro games), 1k gold matters less as game approaches 20m full-build
+    const goldScale = 0.00038 / Math.sqrt(Math.max(4, mins) / 10.0);
+    const zGold = gold * goldScale;
+    const zTurret = tur * 0.24;
+    const zTurtle = turt * 0.14;
+    const zLord = lordState === 'A_LORD' ? 0.68 : (lordState === 'B_LORD' ? -0.68 : 0);
+    const zTot = Math.max(-4.2, Math.min(4.2, zPre + zGold + zTurret + zTurtle + zLord));
+    const liveMapP = Math.max(0.02, Math.min(0.98, 1 / (1 + Math.exp(-zTot))));
+    const lordNote = lordState === 'A_LORD' ? ' · A Lord Push' : (lordState === 'B_LORD' ? ' · B Lord Push' : '');
+    return {
+      liveMapP: liveMapP,
+      liveMapPct: Math.round(liveMapP * 1000) / 10,
+      fairDecA: Math.round((1 / liveMapP) * 100) / 100,
+      fairDecB: Math.round((1 / (1 - liveMapP)) * 100) / 100,
+      summary: 'MLBB @ ' + mins + 'm · ' + (gold >= 0 ? '+' : '') + gold + 'g · ' + (tur >= 0 ? '+' : '') + tur + ' Turrets' + lordNote + ' → ' + (liveMapP * 100).toFixed(1) + '% A'
+    };
+  }
+
+  // Exact Bo3 & Bo5 Map Handicap (-1.5 / +1.5 / -2.5), Exact Score & Total Maps (O/U 2.5, 3.5, 4.5)
+  function evaluateSeriesHandicaps(singleMapWinPA, boFormat) {
+    const p = Math.max(0.05, Math.min(0.95, Number(singleMapWinPA) || 0.5));
+    const q = 1.0 - p;
+    const bo = Number(boFormat) >= 5 ? 5 : (Number(boFormat) === 3 ? 3 : 1);
+    if (bo === 1) return null;
+
+    function fmt(prob) {
+      const c = Math.max(0.005, Math.min(0.995, prob));
+      return { probPct: Math.round(c * 1000) / 10, fairDec: Math.round((1 / c) * 100) / 100 };
+    }
+
+    if (bo === 3) {
+      const p20 = p * p;
+      const p21 = 2 * p * p * q;
+      const p12 = 2 * q * q * p;
+      const p02 = q * q;
+      const pWinA = p20 + p21;
+      const pOver25 = p21 + p12;
+      return {
+        bo: 3,
+        seriesWinA: fmt(pWinA),
+        seriesWinB: fmt(1 - pWinA),
+        handicapAMinus15: fmt(p20),      // A wins 2-0
+        handicapBPlus15: fmt(1 - p20),   // B wins at least 1 map
+        handicapBMinus15: fmt(p02),      // B wins 2-0
+        handicapAPlus15: fmt(1 - p02),   // A wins at least 1 map
+        over25Maps: fmt(pOver25),
+        under25Maps: fmt(1 - pOver25),
+        exactScores: { '2-0': fmt(p20), '2-1': fmt(p21), '1-2': fmt(p12), '0-2': fmt(p02) }
+      };
+    }
+
+    // Best-of-5 (MPL PH Playoffs, LoL/Dota/VAL Grand Finals)
+    const p30 = p * p * p;
+    const p31 = 3 * p * p * p * q;
+    const p32 = 6 * p * p * p * q * q;
+    const p23 = 6 * q * q * q * p * p;
+    const p13 = 3 * q * q * q * p;
+    const p03 = q * q * q;
+    const pWinA = p30 + p31 + p32;
+    const pOver35 = 1 - p30 - p03;
+    const pOver45 = p32 + p23;
+    return {
+      bo: 5,
+      seriesWinA: fmt(pWinA),
+      seriesWinB: fmt(1 - pWinA),
+      handicapAMinus15: fmt(p30 + p31),
+      handicapBPlus15: fmt(1 - p30 - p31),
+      handicapBMinus15: fmt(p03 + p13),
+      handicapAPlus15: fmt(1 - p03 - p13),
+      over35Maps: fmt(pOver35),
+      under35Maps: fmt(1 - pOver35),
+      over45Maps: fmt(pOver45),
+      exactScores: { '3-0': fmt(p30), '3-1': fmt(p31), '3-2': fmt(p32), '2-3': fmt(p23), '1-3': fmt(p13), '0-3': fmt(p03) }
+    };
+  }
+
   global.EdgeOSEsportsQuant = {
     getDynamicOrBase: getDynamicOrBase,
     scopedKey: scopedKey,
@@ -797,6 +914,9 @@
     setMatchMap: setMatchMap,
     evaluateMapBias: evaluateMapBias,
     evaluateLiveTacticalRounds: evaluateLiveTacticalRounds,
+    evaluateMlbbCounterEdge: evaluateMlbbCounterEdge,
+    evaluateMlbbLiveObjective: evaluateMlbbLiveObjective,
+    evaluateSeriesHandicaps: evaluateSeriesHandicaps,
     calibrateEsportsProb: calibrateEsportsProb,
     getStats: function () {
       return {
@@ -804,6 +924,7 @@
         rankHints: Object.keys(rankHints).length,
         processedProMatches: Object.keys(dynamicGlicko.seenMatches).length,
         dotaHeroesLoaded: Object.keys(dotaHeroMap).length,
+        mlbbCounterPairs: Object.keys(MLBB_COUNTERS).length,
         updatedAt: dynamicGlicko.updatedAt || 0
       };
     }

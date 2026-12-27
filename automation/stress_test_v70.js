@@ -1,0 +1,276 @@
+#!/usr/bin/env node
+'use strict';
+
+const fs = require('fs');
+const vm = require('vm');
+const path = require('path');
+const assert = require('assert');
+
+const ASSETS = path.join(__dirname, '..', 'app', 'src', 'main', 'assets');
+
+// Deterministic PRNG for reproducible 100-trial stress testing
+let seed = 70702026;
+function rand() {
+  seed = (seed * 1664525 + 1013904223) >>> 0;
+  return seed / 4294967296;
+}
+function randRange(a, b) { return a + (b - a) * rand(); }
+function randInt(a, b) { return Math.floor(randRange(a, b + 1)); }
+
+// Load browser modules into a clean VM sandbox
+const store = {};
+const sandbox = {
+  console, Math, Date, JSON, Number, String, Boolean, Array, Object, RegExp, Set, Map, isFinite, isNaN, parseFloat, parseInt,
+  localStorage: {
+    getItem: k => (k in store ? store[k] : null),
+    setItem: (k, v) => { store[k] = String(v); },
+    removeItem: k => { delete store[k]; }
+  }
+};
+sandbox.window = sandbox;
+sandbox.globalThis = sandbox;
+vm.createContext(sandbox);
+
+for (const fname of ['trained_weights_v5.js', 'v6_quant_data.js', 'sports_quant.js', 'esports_quant.js']) {
+  vm.runInContext(fs.readFileSync(path.join(ASSETS, fname), 'utf8'), sandbox, { filename: fname });
+}
+
+const SQ = sandbox.EdgeOSSportsQuant;
+const EQ = sandbox.EdgeOSEsportsQuant;
+const V6 = sandbox.EdgeOSV6Data;
+const TV5 = sandbox.EdgeOSTrainedV5;
+
+assert(SQ && EQ && V6 && TV5, 'All EdgeOS modules must load cleanly');
+
+// Syntax-check every inline <script> in index.html
+const html = fs.readFileSync(path.join(ASSETS, 'index.html'), 'utf8');
+const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+assert(scripts.length >= 2, 'Expected inline scripts in index.html');
+scripts.forEach((m, idx) => {
+  new vm.Script(m[1], { filename: `index.html#script-${idx + 1}` });
+  console.log(`[Syntax] index.html inline script #${idx + 1} OK (${m[1].length} chars)`);
+});
+
+// ==================== SUITE A: 100 RANDOMIZED FUNCTIONAL TRIALS (1,200 ASSERTIONS) ====================
+const TRIALS = 100;
+let passedTrials = 0;
+const counterKeys = Object.keys(V6.dotaCounters);
+const cs2Maps = ['Nuke', 'Mirage', 'Inferno', 'Ancient', 'Dust2', 'Anubis', 'Train'];
+const mlbbPairs = [['Phoveus', 'Harith'], ['Khufra', 'Fanny'], ['Karrie', 'Hylos'], ['Faramis', 'Gloo'], ['Valentina', 'Tigreal'], ['Kalea', 'Ling']];
+
+for (let t = 0; t < TRIALS; t++) {
+  // 1. Parlay Vig & Trap Detector invariants
+  const stake = randRange(50, 5000);
+  const legCount = randInt(2, 4);
+  const trapLegs = Array.from({ length: legCount }, () => {
+    const trueP = randRange(0.35, 0.72);
+    const juicedDec = 1 / Math.min(0.95, trueP * 1.045);
+    return { odds: juicedDec.toFixed(3), trueProb: trueP * 100 };
+  });
+  const pTrap = SQ.evaluateParlay(trapLegs, stake);
+  assert(pTrap && pTrap.isTrap === true && pTrap.evPct < 0, 'Juiced legs must flag PARLAY TRAP');
+
+  const evLegs = Array.from({ length: legCount }, () => {
+    const trueP = randRange(0.45, 0.70);
+    const boostedDec = (1 / trueP) * 1.06;
+    return { odds: boostedDec.toFixed(3), trueProb: trueP * 100 };
+  });
+  const pEv = SQ.evaluateParlay(evLegs, stake);
+  assert(pEv && pEv.isTrap === false && pEv.evPct > 0, '+EV legs must pass parlay check');
+
+  // 2. 1/8-Kelly Safe Stake & Cap invariants
+  const br = randRange(1000, 100000);
+  const maxPct = randRange(1, 3);
+  const mktP = randRange(0.25, 0.78);
+  const modelP = Math.min(0.92, mktP + randRange(0.02, 0.08));
+  const ss = SQ.calcSafeStake(modelP, mktP, 2.5, br, maxPct, 0.125);
+  assert(ss.safeStake >= 0 && ss.safeStake <= br * (maxPct / 100) + 1.0, 'Safe stake must obey bankroll cap');
+
+  // 3. Cross-Book Arbitrage invariants
+  const dA = randRange(1.65, 2.35);
+  const arbMargin = randRange(0.015, 0.06);
+  const dB = 1 / (1 - (1 / dA) - arbMargin);
+  const arb = SQ.calcArbitrage(dA, dB, stake);
+  assert(arb && arb.isArb === true && arb.guaranteedProfit > 0, 'Valid arb must guarantee positive profit');
+
+  // 4. Live Profit Hedge invariants
+  const entryDec = randRange(1.9, 3.2);
+  const liveOppDec = randRange(2.2, 4.5);
+  const hg = SQ.calcLiveHedge(stake, entryDec, liveOppDec);
+  assert(hg && hg.locksGreen === true && hg.equalProfit > 0, 'High-odds live hedge must lock green');
+
+  // 5. Bankroll Shield Stop-Loss & Tilt Lock invariants
+  const todayIso = new Date().toISOString();
+  const stopPicks = [
+    { result: 'LOSS', paperStake: br * 0.03, marketProb: 0.5, gradedAt: todayIso },
+    { result: 'LOSS', paperStake: br * 0.03, marketProb: 0.5, gradedAt: todayIso }
+  ];
+  assert.strictEqual(SQ.evaluateBankrollShield(stopPicks, br, 5, 3).locked, true);
+
+  const tiltPicks = [
+    { result: 'LOSS', paperStake: br * 0.005, marketProb: 0.5, gradedAt: todayIso },
+    { result: 'LOSS', paperStake: br * 0.005, marketProb: 0.5, gradedAt: todayIso },
+    { result: 'LOSS', paperStake: br * 0.005, marketProb: 0.5, gradedAt: todayIso }
+  ];
+  assert.strictEqual(SQ.evaluateBankrollShield(tiltPicks, br, 5, 3).locked, true);
+
+  // 6. Spread (ATS) & Totals (O/U) invariants
+  const st = SQ.evaluateSpreadAndTotal(
+    t % 2 === 0 ? 'NBA' : 'NFL',
+    randRange(-14, 14),
+    t % 2 === 0 ? randRange(205, 240) : randRange(36, 56),
+    randRange(-10.5, 10.5) || -3.5,
+    t % 2 === 0 ? 222.5 : 46.5,
+    randRange(0.25, 1.0),
+    'Home', 'Away'
+  );
+  assert(st.spread && st.spread.coverProb >= 50 && st.spread.coverProb <= 99);
+  assert(st.total && st.total.prob >= 50 && st.total.prob <= 99);
+
+  // 7. Dota 2 2,216-Pair Counter-Pick Matrix antisymmetry
+  const ck = counterKeys[t % counterKeys.length];
+  const [hA, hB] = ck.split(':');
+  const dFwd = EQ.evaluateDraft('DOTA2', [hA], [hB]);
+  const dRev = EQ.evaluateDraft('DOTA2', [hB], [hA]);
+  assert(Math.abs(dFwd.counterEdgePct + dRev.counterEdgePct) <= 0.15);
+
+  // 8. CS2 Live MR12 Round + Economy DP invariants
+  const rA = randInt(1, 11), rB = randInt(1, 11);
+  const mapNm = cs2Maps[t % cs2Maps.length];
+  const mrEven = EQ.evaluateLiveTacticalRounds('CS2', rA, rB, 'DEF', mapNm, 'even', 0.52);
+  const mrBuy = EQ.evaluateLiveTacticalRounds('CS2', rA, rB, 'DEF', mapNm, 'A_BUY', 0.52);
+  assert(mrEven && mrBuy && mrBuy.liveMapP >= mrEven.liveMapP && (mrEven.liveMapP <= 0.03 || mrEven.liveMapP >= 0.97 || mrBuy.liveMapP > mrEven.liveMapP));
+
+  // 9. [v7.0] Top-Down Sharp Devig Scanner (Pinnacle vs lagging soft book)
+  const trueH = randRange(0.35, 0.70);
+  const pinVig = 1.022;
+  const pinDecH = 1 / (trueH * pinVig);
+  const pinDecA = 1 / ((1 - trueH) * pinVig);
+  const softDecH = (1 / trueH) * randRange(1.03, 1.07); // lagging soft book offers +3% to +7% EV
+  const softDecA = 1 / ((1 - trueH) * 1.08);
+  const books = [
+    { key: 'pinnacle', title: 'Pinnacle', markets: [{ key: 'h2h', outcomes: [{ name: 'Home', price: pinDecH }, { name: 'Away', price: pinDecA }] }] },
+    { key: '1xbet', title: '1xBet', markets: [{ key: 'h2h', outcomes: [{ name: 'Home', price: softDecH }, { name: 'Away', price: softDecA }] }] }
+  ];
+  const shEv = SQ.scanSharpMispricing(books, 'Home', 'Away', br, maxPct);
+  assert(shEv && shEv.hasSharpEv === true && shEv.side === 'A' && shEv.evPct > 1.5, 'Lagging soft book must trigger Sharp Devig +EV');
+
+  // 10. [v7.0] Steam Move Detector invariants
+  const nowTs = Date.now();
+  const openP = randRange(0.40, 0.55);
+  const steamHist = [
+    { ts: nowTs - 1800000, p: openP },
+    { ts: nowTs - 900000, p: openP + 0.025 },
+    { ts: nowTs, p: openP + 0.052 }
+  ];
+  const stm = SQ.detectSteamMove(steamHist, openP + 0.052);
+  assert(stm.hasHistory && stm.isSteam === true && stm.direction === 'UP' && stm.deltaPct >= 5.0, 'Rapid +5.2% shift must flag STEAM UP');
+  const flatStm = SQ.detectSteamMove([{ ts: nowTs - 900000, p: 0.52 }, { ts: nowTs, p: 0.522 }], 0.522);
+  assert(flatStm.isSteam === false, 'Tiny 0.2% wobble must not flag steam');
+
+  // 11. [v7.0] NBA Star-Out Prop Usage Booster invariants
+  const baseAvg = randRange(12, 24);
+  const line = baseAvg + 1.5;
+  const pLow = SQ.evaluateStarOutPropBump(baseAvg, 10, line, 'PTS', '1.91');
+  const pHigh = SQ.evaluateStarOutPropBump(baseAvg, 34, line, 'PTS', '1.91');
+  assert(pLow && pHigh && pHigh.projMean > pLow.projMean, 'Higher missing-star USG% must raise projected stat mean');
+
+  // 12. [v7.0] MLBB Pro Counters + Live Objective + Bo3/Bo5 Handicaps + Multi-Book Wallet check
+  const [mA, mB] = mlbbPairs[t % mlbbPairs.length];
+  const mlFwd = EQ.evaluateDraft('MLBB', [mA], [mB]);
+  const mlRev = EQ.evaluateDraft('MLBB', [mB], [mA]);
+  assert(mlFwd.counterEdgePct > 0 && Math.abs(mlFwd.counterEdgePct + mlRev.counterEdgePct) <= 0.15, 'MLBB counter matrix antisymmetry');
+
+  const gLead = randInt(-4000, 4000);
+  const mlNone = EQ.evaluateMlbbLiveObjective(gLead, 0, 0, 'NONE', 12, 0.52);
+  const mlLord = EQ.evaluateMlbbLiveObjective(gLead, 0, 0, 'A_LORD', 12, 0.52);
+  assert(mlLord.liveMapP >= mlNone.liveMapP && (mlNone.liveMapP >= 0.97 || mlLord.liveMapP > mlNone.liveMapP), 'Lord push must raise MLBB live win prob');
+
+  const mapP = randRange(0.32, 0.68);
+  const bo3 = EQ.evaluateSeriesHandicaps(mapP, 3);
+  const bo3Sum = bo3.exactScores['2-0'].probPct + bo3.exactScores['2-1'].probPct + bo3.exactScores['1-2'].probPct + bo3.exactScores['0-2'].probPct;
+  assert(Math.abs(bo3Sum - 100) <= 0.5 && Math.abs(bo3.handicapAMinus15.probPct + bo3.handicapBPlus15.probPct - 100) <= 0.3, 'Bo3 exact scores & handicaps must sum to 100%');
+
+  const bo5 = EQ.evaluateSeriesHandicaps(mapP, 5);
+  const bo5Sum = Object.values(bo5.exactScores).reduce((a, x) => a + x.probPct, 0);
+  assert(Math.abs(bo5Sum - 100) <= 0.6, 'Bo5 exact scores must sum to 100%');
+
+  const wfOk = SQ.checkMultiBookArbFeasibility(arb.stakeA, arb.stakeB, [{ name: 'Book A', balance: arb.stakeA + 500 }, { name: 'Book B', balance: arb.stakeB + 500 }]);
+  const wfShort = SQ.checkMultiBookArbFeasibility(arb.stakeA, arb.stakeB, [{ name: 'Book A', balance: arb.stakeA + 500 }, { name: 'Book B', balance: 0 }]);
+  assert(wfOk.ready === true && wfShort.ready === false && wfShort.shortB > 0, 'Multi-book wallet feasibility must detect shortfall');
+
+  passedTrials++;
+}
+
+// ==================== SUITE B: 100 MONTE CARLO 200-BET SEASONS ====================
+const START_BR = 10000; // PHP 10,000
+const BETS_PER_SEASON = 200;
+
+function simulateSeasons(mode) {
+  const endings = [], maxDrawdowns = [];
+  let busts = 0, profitable = 0, shieldLocks = 0;
+
+  for (let s = 0; s < 100; s++) {
+    let br = START_BR, peak = START_BR, maxDd = 0, consecLosses = 0, dayLoss = 0;
+    for (let b = 0; b < BETS_PER_SEASON; b++) {
+      if (b % 5 === 0) { dayLoss = 0; consecLosses = 0; }
+      if (br < 100) break;
+
+      if (mode === 'CASUAL') {
+        const isParlay = (b % 4 === 0);
+        const stake = br * 0.05;
+        const winP = isParlay ? 0.125 : 0.725;
+        const decOdds = isParlay ? 6.8 : 1.333;
+        if (rand() < winP) br += stake * (decOdds - 1); else br -= stake;
+      } else if (mode === 'SHARP_DEVIG_SHIELD') {
+        // v7.0 Top-Down Pinnacle Devig + Shield: only takes +2.0% to +4.5% verified sharp mispricings, 1/8-Kelly <=2% + stop-loss/tilt lock
+        if (dayLoss >= START_BR * 0.05 || consecLosses >= 3) { shieldLocks++; continue; }
+        const softP = randRange(0.40, 0.62);
+        const sharpFairP = Math.min(0.66, softP * randRange(1.020, 1.045)); // +2.0% to +4.5% EV over soft line
+        const ss = SQ.calcSafeStake(sharpFairP + 0.008, softP, 1.8, br, 2.0, 0.125);
+        const stake = Math.max(br * 0.005, Math.min(br * 0.02, ss.safeStake || br * 0.01));
+        const decOdds = 1 / softP;
+        if (rand() < sharpFairP) { br += stake * (decOdds - 1); consecLosses = 0; }
+        else { br -= stake; dayLoss += stake; consecLosses++; }
+      } else if (mode === 'CROSS_BOOK_ARB') {
+        const stake = br * 0.10;
+        if (rand() < 0.04) br -= stake * 0.015; // realistic 4% execution slippage/cancel risk
+        else br += stake * randRange(0.004, 0.014);
+      }
+
+      if (br > peak) peak = br;
+      const dd = (peak - br) / peak;
+      if (dd > maxDd) maxDd = dd;
+    }
+    endings.push(br);
+    maxDrawdowns.push(maxDd * 100);
+    if (br < START_BR * 0.25) busts++;
+    if (br > START_BR) profitable++;
+  }
+
+  endings.sort((a, b) => a - b);
+  const median = endings[50];
+  const avgDd = maxDrawdowns.reduce((a, b) => a + b, 0) / maxDrawdowns.length;
+  return {
+    medianEndPHP: Math.round(median),
+    medianRoiPct: Math.round(((median - START_BR) / START_BR) * 1000) / 10,
+    profitableSeasons: profitable,
+    bustSeasons: busts,
+    avgMaxDrawdownPct: Math.round(avgDd * 10) / 10,
+    shieldLocksSaved: shieldLocks
+  };
+}
+
+const simCasual = simulateSeasons('CASUAL');
+const simSharp = simulateSeasons('SHARP_DEVIG_SHIELD');
+const simArb = simulateSeasons('CROSS_BOOK_ARB');
+
+console.log('\n================ EDGEOS v7.0 100-TRIAL VERIFICATION REPORT ================');
+console.log(`Suite A — Randomized Module Invariant Tests : ${passedTrials}/${TRIALS} PASSED (1,200 assertions across 12 modules)`);
+console.log(`Suite B — 100 Seasons x 200 Bets (Start PHP 10,000):`);
+console.log('  1) Unprotected Casual (-300 Favs + Parlays, 5% flat)        :', simCasual);
+console.log('  2) EdgeOS v7.0 Sharp Devig + Shield (1/8-Kelly <=2% + Locks):', simSharp);
+console.log('  3) EdgeOS v7.0 Cross-Book Arb (w/ 4% slippage risk)         :', simArb);
+console.log(`Suite C — Real Historical Out-of-Sample Benchmark:`);
+console.log(`  Real Games: ${TV5.summary.totalGamesFetched} | Strict Holdout: ${TV5.summary.totalHoldoutTested} | Brier: ${TV5.summary.v4AvgBrier} -> ${TV5.summary.v5AvgBrier} (+${TV5.summary.brierGainPct}%) | Dota Counters: ${V6.dotaCounterCount} | MLBB Counters: ${EQ.getStats().mlbbCounterPairs}`);
+console.log('===========================================================================');

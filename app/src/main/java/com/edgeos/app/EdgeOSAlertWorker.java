@@ -104,7 +104,7 @@ public class EdgeOSAlertWorker extends Worker {
 
         Map<String, double[]> marketOdds = new HashMap<>();
         if (oddsKey != null && !oddsKey.isEmpty()) {
-            fetchOddsApiMap(oddsKey, marketOdds);
+            fetchOddsApiMap(sp, oddsKey, marketOdds, allowEdge);
         }
 
         SimpleDateFormat dayFmt = new SimpleDateFormat("yyyyMMdd", Locale.US);
@@ -583,32 +583,104 @@ public class EdgeOSAlertWorker extends Worker {
         }
     }
 
-    private void fetchOddsApiMap(String apiKey, Map<String, double[]> out) {
+    private void fetchOddsApiMap(SharedPreferences sp, String apiKey, Map<String, double[]> out, boolean allowEdge) {
         String body = httpGet("https://api.the-odds-api.com/v4/sports/upcoming/odds/?regions=us,eu&markets=h2h&oddsFormat=decimal&apiKey=" + apiKey, null);
         if (body == null) return;
         try {
             JSONArray arr = new JSONArray(body);
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject ev = arr.getJSONObject(i);
-                String home = ev.optString("home_team", "").toLowerCase(Locale.US);
-                String away = ev.optString("away_team", "").toLowerCase(Locale.US);
+                String homeRaw = ev.optString("home_team", "");
+                String awayRaw = ev.optString("away_team", "");
+                String home = homeRaw.toLowerCase(Locale.US);
+                String away = awayRaw.toLowerCase(Locale.US);
                 JSONArray books = ev.optJSONArray("bookmakers");
                 if (books == null || books.length() == 0) continue;
-                JSONArray mkts = books.getJSONObject(0).optJSONArray("markets");
-                if (mkts == null || mkts.length() == 0) continue;
-                JSONArray outs = mkts.getJSONObject(0).optJSONArray("outcomes");
-                if (outs == null || outs.length() < 2) continue;
-                double pHome = 0, pAway = 0;
-                for (int j = 0; j < outs.length(); j++) {
-                    JSONObject o = outs.getJSONObject(j);
-                    String name = o.optString("name", "").toLowerCase(Locale.US);
-                    double price = o.optDouble("price", 0);
-                    if (price > 1.0) {
-                        if (name.equals(home)) pHome = 1.0 / price;
-                        else if (name.equals(away)) pAway = 1.0 / price;
+
+                double sharpDecH = 0, sharpDecA = 0;
+                String sharpTitle = "";
+                double bestDecH = 0, bestDecA = 0;
+                String bestBookH = "", bestBookA = "";
+                double firstPH = 0, firstPA = 0;
+
+                for (int b = 0; b < books.length(); b++) {
+                    JSONObject bm = books.getJSONObject(b);
+                    String bKey = bm.optString("key", "").toLowerCase(Locale.US);
+                    String bTitle = bm.optString("title", bKey);
+                    JSONArray mkts = bm.optJSONArray("markets");
+                    if (mkts == null || mkts.length() == 0) continue;
+                    JSONArray outs = mkts.getJSONObject(0).optJSONArray("outcomes");
+                    if (outs == null || outs.length() != 2) continue;
+                    double decH = 0, decA = 0;
+                    for (int j = 0; j < outs.length(); j++) {
+                        JSONObject o = outs.getJSONObject(j);
+                        String name = o.optString("name", "").toLowerCase(Locale.US);
+                        double price = o.optDouble("price", 0);
+                        if (price > 1.01) {
+                            if (name.equals(home)) decH = price;
+                            else if (name.equals(away)) decA = price;
+                        }
+                    }
+                    if (decH <= 1.01 || decA <= 1.01) continue;
+                    if (firstPH <= 0) { firstPH = 1.0 / decH; firstPA = 1.0 / decA; }
+                    if ("pinnacle".equals(bKey) || ("betfair_ex_eu".equals(bKey) && sharpDecH <= 0)) {
+                        sharpDecH = decH; sharpDecA = decA; sharpTitle = bTitle;
+                    }
+                    if (decH > bestDecH) { bestDecH = decH; bestBookH = bTitle; }
+                    if (decA > bestDecA) { bestDecA = decA; bestBookA = bTitle; }
+                }
+
+                if (sharpDecH > 1.01 && sharpDecA > 1.01) {
+                    out.put(home + "|" + away, new double[]{1.0 / sharpDecH, 1.0 / sharpDecA});
+                } else if (firstPH > 0 && firstPA > 0) {
+                    out.put(home + "|" + away, new double[]{firstPH, firstPA});
+                }
+
+                if (!allowEdge) continue;
+                String evId = ev.optString("id", home + "_" + away);
+                // 1) Cross-Book Guaranteed Arbitrage Push Alert
+                if (bestDecH > 1.01 && bestDecA > 1.01 && !bestBookH.equals(bestBookA)) {
+                    double impSum = (1.0 / bestDecH) + (1.0 / bestDecA);
+                    if (impSum < 0.998) {
+                        double roiPct = ((1.0 / impSum) - 1.0) * 100.0;
+                        String arbKey = "seen_arb_" + evId;
+                        if (!hasSeen(sp, arbKey)) {
+                            sendBgNotification(
+                                String.format(Locale.US, "⚡ SUREBET ARB +%.2f%%", roiPct),
+                                String.format(Locale.US, "%s (%s @ %.2f) + %s (%s @ %.2f)", homeRaw, bestBookH, bestDecH, awayRaw, bestBookA, bestDecA),
+                                Math.abs(arbKey.hashCode())
+                            );
+                            markSeen(sp, arbKey);
+                        }
                     }
                 }
-                if (pHome > 0 && pAway > 0) out.put(home + "|" + away, new double[]{pHome, pAway});
+                // 2) Top-Down Pinnacle Sharp Devig Mispricing Push Alert (>= +2.5% EV)
+                if (sharpDecH > 1.01 && sharpDecA > 1.01) {
+                    double[] dv = powerDeVig(1.0 / sharpDecH, 1.0 / sharpDecA);
+                    double evH = (dv[0] * bestDecH - 1.0) * 100.0;
+                    double evA = (dv[1] * bestDecA - 1.0) * 100.0;
+                    if (evH >= 2.5 && !bestBookH.equals(sharpTitle)) {
+                        String shKey = "seen_sharp_h_" + evId;
+                        if (!hasSeen(sp, shKey)) {
+                            sendBgNotification(
+                                String.format(Locale.US, "🎯 SHARP +%.1f%% EV · %s", evH, bestBookH),
+                                String.format(Locale.US, "%s @ %.2f vs %s Fair %.2f (%.1f%%)", homeRaw, bestDecH, sharpTitle, 1.0 / dv[0], dv[0] * 100.0),
+                                Math.abs(shKey.hashCode())
+                            );
+                            markSeen(sp, shKey);
+                        }
+                    } else if (evA >= 2.5 && !bestBookA.equals(sharpTitle)) {
+                        String shKey = "seen_sharp_a_" + evId;
+                        if (!hasSeen(sp, shKey)) {
+                            sendBgNotification(
+                                String.format(Locale.US, "🎯 SHARP +%.1f%% EV · %s", evA, bestBookA),
+                                String.format(Locale.US, "%s @ %.2f vs %s Fair %.2f (%.1f%%)", awayRaw, bestDecA, sharpTitle, 1.0 / dv[1], dv[1] * 100.0),
+                                Math.abs(shKey.hashCode())
+                            );
+                            markSeen(sp, shKey);
+                        }
+                    }
+                }
             }
         } catch (Exception ignored) {}
     }

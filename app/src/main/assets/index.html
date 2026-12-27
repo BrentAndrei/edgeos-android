@@ -342,29 +342,67 @@
             <input id="maxStreakInput" type="number" min="2" max="10" step="1" value="3" class="w-full bg-black border border-white/15 rounded-xl px-2.5 py-1.5 text-xs text-white font-mono-num" />
           </div>
         </div>
-        <div class="grid grid-cols-2 gap-2 pt-1 border-t border-white/10">
+        <div class="grid grid-cols-3 gap-2 pt-1 border-t border-white/10">
           <div>
-            <label for="currencySelect" class="block text-[10px] font-bold text-cyan-300 mb-1">Currency Display</label>
-            <select id="currencySelect" class="w-full bg-black border border-white/15 rounded-xl px-2.5 py-1.5 text-xs text-white">
-              <option value="PHP" selected>&#8369; PHP (Philippine Peso)</option>
-              <option value="USD">$ USD (US Dollar)</option>
+            <label for="currencySelect" class="block text-[10px] font-bold text-cyan-300 mb-1">Currency</label>
+            <select id="currencySelect" class="w-full bg-black border border-white/15 rounded-xl px-2 py-1.5 text-xs text-white">
+              <option value="PHP" selected>&#8369; PHP</option>
+              <option value="USD">$ USD</option>
             </select>
           </div>
           <div>
-            <label for="tzModeSelect" class="block text-[10px] font-bold text-cyan-300 mb-1">Match Kickoff Clock</label>
-            <select id="tzModeSelect" class="w-full bg-black border border-white/15 rounded-xl px-2.5 py-1.5 text-xs text-white">
-              <option value="PHT" selected>PHT (Manila UTC+8)</option>
-              <option value="LOCAL">Device Local Time</option>
+            <label for="tzModeSelect" class="block text-[10px] font-bold text-cyan-300 mb-1">Kickoff Clock</label>
+            <select id="tzModeSelect" class="w-full bg-black border border-white/15 rounded-xl px-2 py-1.5 text-xs text-white">
+              <option value="PHT" selected>PHT (Manila)</option>
+              <option value="LOCAL">Device Local</option>
+            </select>
+          </div>
+          <div>
+            <label for="betModeSelect" class="block text-[10px] font-bold text-amber-300 mb-1">Tracking Mode</label>
+            <select id="betModeSelect" class="w-full bg-black border border-white/15 rounded-xl px-2 py-1.5 text-xs text-white">
+              <option value="PAPER" selected>PAPER Sandbox</option>
+              <option value="REAL">REAL Money</option>
             </select>
           </div>
         </div>
         <p class="text-[10px] text-gray-400">Loss-prevention shield auto-locks new tracked picks if today&apos;s drawdown hits your stop-loss or you hit consecutive losses, caps stakes with uncertainty-adjusted &frac18;-Kelly, and auto-grades finished tickets with Auto-CLV.</p>
       </div>
 
+      <!-- Multi-Book Wallet Split (Arb Readiness) & 1-Tap Backup/Restore (v7.0) -->
+      <div class="card-surface rounded-2xl p-4 space-y-3 border border-cyan-400/20">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-black text-cyan-300">Multi-Book Wallet Split &amp; Backup</h2>
+            <p class="text-[11px] text-gray-400">Tracks per-book liquidity for instant Cross-Book Arb readiness + 1-tap backup.</p>
+          </div>
+          <span id="walletTotalPill" class="px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 text-[10px] font-black font-mono-num">&#8369;0</span>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <input id="walletNameA" type="text" value="Book A" class="w-full bg-transparent text-[10px] font-bold text-emerald-300 mb-1 outline-none" />
+            <input id="walletBalA" type="number" min="0" step="100" value="5000" class="w-full bg-black border border-white/15 rounded-xl px-2.5 py-1.5 text-xs text-white font-mono-num" />
+          </div>
+          <div>
+            <input id="walletNameB" type="text" value="Book B" class="w-full bg-transparent text-[10px] font-bold text-cyan-300 mb-1 outline-none" />
+            <input id="walletBalB" type="number" min="0" step="100" value="5000" class="w-full bg-black border border-white/15 rounded-xl px-2.5 py-1.5 text-xs text-white font-mono-num" />
+          </div>
+          <div>
+            <input id="walletNameC" type="text" value="GCash Reserve" class="w-full bg-transparent text-[10px] font-bold text-amber-300 mb-1 outline-none" />
+            <input id="walletBalC" type="number" min="0" step="100" value="2000" class="w-full bg-black border border-white/15 rounded-xl px-2.5 py-1.5 text-xs text-white font-mono-num" />
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-2 pt-1 border-t border-white/10">
+          <button id="exportJsonBtn" type="button" class="m3-ripple py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/35 text-emerald-200 text-[11px] font-black">Export JSON</button>
+          <button id="importJsonBtn" type="button" class="m3-ripple py-2 rounded-xl bg-cyan-500/20 border border-cyan-400/35 text-cyan-200 text-[11px] font-black">Restore JSON</button>
+          <button id="exportCsvBtn" type="button" class="m3-ripple py-2 rounded-xl bg-white/10 border border-white/15 text-gray-200 text-[11px] font-black">Export CSV</button>
+          <input id="importJsonFile" type="file" accept=".json,application/json" class="hidden" />
+        </div>
+      </div>
+
       <!-- ML v5.0 Walk-Forward Training Proof -->
       <div class="card-surface rounded-2xl p-4 space-y-2.5 text-xs text-gray-300 border border-emerald-400/20">
         <div class="flex items-center justify-between gap-2">
-          <h2 class="text-sm font-black text-emerald-300">EdgeOS v5.0 Trained ML Proof</h2>
+          <h2 class="text-sm font-black text-emerald-300">EdgeOS Walk-Forward Trained ML Proof</h2>
           <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-black">WALK-FORWARD OOS</span>
         </div>
         <div id="mlTrainingProofBox" class="space-y-1.5 text-[11px]"></div>
@@ -372,9 +410,9 @@
 
       <!-- Quant Engine Transparency -->
       <div class="card-surface rounded-2xl p-4 space-y-2 text-xs text-gray-300">
-        <h2 class="text-sm font-black text-white">EdgeOS v6.0 Pro Quant &amp; Loss-Prevention Architecture</h2>
-        <p><strong class="text-emerald-300">Loss-Prevention Shield:</strong> Multi-sport &amp; multi-book Cross-Book Arbitrage (DraftKings vs. Polymarket + all Odds API books), Live Hedge / Free-Roll Profit Lock calculator, uncertainty-adjusted &frac18;-Kelly (&le;2% cap), -EV juice warnings, and daily stop-loss + loss-streak tilt lock.</p>
-        <p><strong class="text-cyan-300">Pro v6.0 Trained Models:</strong> Walk-forward trained on 3,951 real games (+ weekly GitHub auto-retrain), NHL starting goalie GSAA, Soccer live xG + red cards, outdoor wind/rain weather &amp; Denver/Utah altitude, 3-in-4 fatigue, calibrated Spread (ATS) &amp; Over/Under Totals edges, Star-Player Injury Impact, 2,216-pair Dota 2 Hero Counter-Pick Matrix, and CS2/VALORANT Live MR12 Round + Economy DP.</p>
+        <h2 class="text-sm font-black text-white">EdgeOS v7.0 Sharp PH Quant &amp; Loss-Prevention Architecture</h2>
+        <p><strong class="text-emerald-300">Top-Down Sharp &amp; Arb Shield:</strong> Power-method Pinnacle/sharp devig scanner vs. soft books, multi-book Cross-Book Arbitrage with wallet readiness check, Odds-History Steam Move sparklines, Live Hedge / Parlay Trap detector, uncertainty-adjusted &frac18;-Kelly (&le;2% cap), and daily stop-loss + tilt lock.</p>
+        <p><strong class="text-cyan-300">Softer Markets &amp; Trained ML:</strong> Walk-forward ML trained on 3,951 real games (+ weekly auto-retrain), MLBB (MPL PH) counter-picks &amp; live Turtle/Lord engine, Bo3/Bo5 Map Handicaps (&minus;1.5/+1.5 &amp; O/U Maps), NBA Star-Out Prop Usage Booster, 2,216-pair Dota 2 counters, CS2/VAL Live MR12 Economy DP, and native Android background Arb/Sharp push alerts.</p>
       </div>
     </section>
 
@@ -513,10 +551,11 @@
         <button id="closeHedgeModalBtn" type="button" class="w-8 h-8 rounded-full bg-white/10 text-gray-300 flex items-center justify-center font-bold shrink-0">&times;</button>
       </div>
 
-      <div class="grid grid-cols-3 gap-1 bg-black/70 p-1 rounded-2xl border border-white/10 text-[11px]">
+      <div class="grid grid-cols-4 gap-1 bg-black/70 p-1 rounded-2xl border border-white/10 text-[10px]">
         <button id="hedgeModeLiveBtn" type="button" class="m3-ripple py-2 rounded-xl font-black bg-emerald-500 text-black">Live Hedge</button>
-        <button id="hedgeModeArbBtn" type="button" class="m3-ripple py-2 rounded-xl font-bold text-gray-300">Cross-Book Arb</button>
+        <button id="hedgeModeArbBtn" type="button" class="m3-ripple py-2 rounded-xl font-bold text-gray-300">Arb Split</button>
         <button id="hedgeModeParlayBtn" type="button" class="m3-ripple py-2 rounded-xl font-bold text-gray-300">Parlay Trap</button>
+        <button id="hedgeModeToolsBtn" type="button" class="m3-ripple py-2 rounded-xl font-bold text-gray-300">Props/MLBB</button>
       </div>
 
       <!-- Mode 1: Live Hedge / Lock Profit -->
@@ -605,6 +644,81 @@
           </div>
         </div>
         <div id="hedgeParlayOut" class="rounded-2xl bg-black/70 border border-white/10 p-3 space-y-1.5 text-[11px]"></div>
+      </div>
+
+      <!-- Mode 4: Star-Out Prop Usage Booster & MLBB Live Objective Engine (v7.0) -->
+      <div id="hedgeToolsPane" class="hidden space-y-3 text-xs">
+        <div class="rounded-2xl bg-black/60 border border-cyan-400/25 p-2.5 space-y-2">
+          <div class="text-[11px] font-black text-cyan-300">NBA / Esports Star-Out Prop Usage Booster</div>
+          <div class="grid grid-cols-3 gap-1.5">
+            <div>
+              <label for="propStatType" class="block text-[10px] text-gray-400 font-bold mb-0.5">Stat</label>
+              <select id="propStatType" class="w-full bg-black border border-white/15 rounded-xl px-2 py-1.5 text-white">
+                <option value="PTS">PTS</option>
+                <option value="AST">AST</option>
+                <option value="REB">REB</option>
+                <option value="PRA">PRA</option>
+                <option value="KILLS">KILLS</option>
+              </select>
+            </div>
+            <div>
+              <label for="propBaseAvg" class="block text-[10px] text-gray-400 font-bold mb-0.5">Player Avg</label>
+              <input id="propBaseAvg" type="number" step="0.5" value="18.5" class="w-full bg-black border border-white/15 rounded-xl px-2 py-1.5 text-white font-mono-num" />
+            </div>
+            <div>
+              <label for="propStarUsg" class="block text-[10px] text-gray-400 font-bold mb-0.5">Out Star USG%</label>
+              <input id="propStarUsg" type="number" min="0" max="45" value="30" class="w-full bg-black border border-white/15 rounded-xl px-2 py-1.5 text-white font-mono-num" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <div>
+              <label for="propBookLine" class="block text-[10px] text-gray-400 font-bold mb-0.5">Book O/U Line</label>
+              <input id="propBookLine" type="number" step="0.5" value="19.5" class="w-full bg-black border border-white/15 rounded-xl px-2 py-1.5 text-white font-mono-num" />
+            </div>
+            <div>
+              <label for="propBookOdds" class="block text-[10px] text-gray-400 font-bold mb-0.5">Book Odds</label>
+              <input id="propBookOdds" type="text" value="1.91" class="w-full bg-black border border-white/15 rounded-xl px-2 py-1.5 text-white font-mono-num" />
+            </div>
+          </div>
+          <div id="propToolOut" class="text-[11px] pt-1 border-t border-white/10"></div>
+        </div>
+
+        <div class="rounded-2xl bg-black/60 border border-fuchsia-400/25 p-2.5 space-y-2">
+          <div class="text-[11px] font-black text-fuchsia-300">MLBB (MPL PH) Live Turtle / Lord Win Engine</div>
+          <div class="grid grid-cols-3 gap-1.5">
+            <div>
+              <label for="mlbbMin" class="block text-[10px] text-gray-400 font-bold mb-0.5">Minute</label>
+              <input id="mlbbMin" type="number" min="2" max="35" value="10" class="w-full bg-black border border-white/15 rounded-xl px-2 py-1.5 text-white font-mono-num" />
+            </div>
+            <div>
+              <label for="mlbbGold" class="block text-[10px] text-gray-400 font-bold mb-0.5">Gold Lead A</label>
+              <input id="mlbbGold" type="number" step="500" value="3500" class="w-full bg-black border border-white/15 rounded-xl px-2 py-1.5 text-white font-mono-num" />
+            </div>
+            <div>
+              <label for="mlbbTurrets" class="block text-[10px] text-gray-400 font-bold mb-0.5">Turret Diff A</label>
+              <input id="mlbbTurrets" type="number" min="-9" max="9" value="2" class="w-full bg-black border border-white/15 rounded-xl px-2 py-1.5 text-white font-mono-num" />
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-1.5">
+            <div>
+              <label for="mlbbTurtles" class="block text-[10px] text-gray-400 font-bold mb-0.5">Turtle Diff A</label>
+              <input id="mlbbTurtles" type="number" min="-3" max="3" value="1" class="w-full bg-black border border-white/15 rounded-xl px-2 py-1.5 text-white font-mono-num" />
+            </div>
+            <div>
+              <label for="mlbbLord" class="block text-[10px] text-gray-400 font-bold mb-0.5">Lord Control</label>
+              <select id="mlbbLord" class="w-full bg-black border border-white/15 rounded-xl px-2 py-1.5 text-white">
+                <option value="NONE">None</option>
+                <option value="A_LORD">Team A Lord</option>
+                <option value="B_LORD">Team B Lord</option>
+              </select>
+            </div>
+            <div>
+              <label for="mlbbPreP" class="block text-[10px] text-gray-400 font-bold mb-0.5">Pre-Map A%</label>
+              <input id="mlbbPreP" type="number" min="15" max="85" value="55" class="w-full bg-black border border-white/15 rounded-xl px-2 py-1.5 text-white font-mono-num" />
+            </div>
+          </div>
+          <div id="mlbbToolOut" class="text-[11px] pt-1 border-t border-white/10"></div>
+        </div>
       </div>
     </div>
   </div>
@@ -706,6 +820,13 @@
         bankroll: readStore('edgeos_bankroll', 1000),
         currency: readStore('edgeos_currency', 'PHP'), // 'PHP' | 'USD'
         tzMode: readStore('edgeos_tz_mode', 'PHT'), // 'PHT' | 'LOCAL'
+        betMode: readStore('edgeos_bet_mode', 'PAPER'), // 'PAPER' | 'REAL'
+        wallets: readStore('edgeos_wallets_v7', [
+          { name: 'Book A', balance: 5000 },
+          { name: 'Book B', balance: 5000 },
+          { name: 'GCash Reserve', balance: 2000 }
+        ]),
+        oddsHistory: readStore('edgeos_odds_history_v7', {}),
         dailyStopPct: readStore('edgeos_daily_stop_pct', 5),
         maxBetPct: readStore('edgeos_max_bet_pct', 2),
         maxLossStreak: readStore('edgeos_max_loss_streak', 3),
@@ -2696,6 +2817,10 @@
                     sm.arbInfo = Object.assign({ bestDecA: bestDecA, bestDecB: bestDecB, bookA: bookA, bookB: bookB }, arb);
                   }
                 }
+                if (typeof window.EdgeOSSportsQuant.scanSharpMispricing === 'function') {
+                  const shEv = window.EdgeOSSportsQuant.scanSharpMispricing(found.bookmakers, found.home_team, found.away_team, state.bankroll, state.maxBetPct);
+                  if (shEv && shEv.hasSharpEv) sm.sharpEv = shEv;
+                }
               }
             }
           }
@@ -2943,6 +3068,7 @@
         state.lastSync = new Date();
         state.loading = false;
         if (icon) icon.classList.remove('animate-spin');
+        recordOddsSnapshots();
         autoGradeAndSnapshotPicks();
         checkAndDispatchAlerts();
         renderAll();
@@ -2950,6 +3076,72 @@
 
       function curSym() {
         return state.currency === 'PHP' ? '\u20B1' : '$';
+      }
+
+      function oddsHistKey(m) {
+        return String(m.league || '') + ':' + String(m.teamA || '').toLowerCase().slice(0, 12) + '|' + String(m.teamB || '').toLowerCase().slice(0, 12);
+      }
+
+      function recordOddsSnapshots() {
+        if (!SQ) return;
+        const all = [].concat(state.sportsMatches, state.lolMatches, state.esportsMatches);
+        const now = Date.now();
+        const hist = state.oddsHistory || {};
+        let changed = false;
+        all.forEach(m => {
+          if (!m.rawMarketA || !m.rawMarketB) return;
+          const dv = (m.league === 'SOCCER' && m.rawMarketDraw)
+            ? SQ.powerDeVig3Way(m.rawMarketA, m.rawMarketDraw, m.rawMarketB)
+            : SQ.powerDeVig2(m.rawMarketA, m.rawMarketB);
+          const pA = Math.round(dv.a * 1000) / 1000;
+          const k = oddsHistKey(m);
+          const arr = Array.isArray(hist[k]) ? hist[k] : [];
+          const last = arr[arr.length - 1];
+          if (!last || Math.abs(last.p - pA) >= 0.004 || (now - last.ts) >= 300000) {
+            arr.push({ ts: now, p: pA });
+            if (arr.length > 24) arr.splice(0, arr.length - 24);
+            hist[k] = arr;
+            changed = true;
+          }
+          if (typeof SQ.detectSteamMove === 'function') {
+            m.steamTrack = SQ.detectSteamMove(arr, pA);
+          }
+        });
+        // Prune stale >48h keys
+        Object.keys(hist).forEach(k => {
+          const arr = hist[k];
+          if (!Array.isArray(arr) || !arr.length || (now - arr[arr.length - 1].ts) > 48 * 3600000) {
+            delete hist[k];
+            changed = true;
+          }
+        });
+        state.oddsHistory = hist;
+        if (changed) writeStore('edgeos_odds_history_v7', hist);
+      }
+
+      function buildSteamSparklineHtml(steam, teamA) {
+        if (!steam || !steam.hasHistory || !steam.points || steam.points.length < 2) return '';
+        const pts = steam.points;
+        let minP = 1, maxP = 0;
+        pts.forEach(pt => { if (pt.p < minP) minP = pt.p; if (pt.p > maxP) maxP = pt.p; });
+        const span = Math.max(0.04, maxP - minP);
+        const w = 54, h = 16;
+        const coords = pts.map((pt, i) => {
+          const x = (i / Math.max(1, pts.length - 1)) * w;
+          const y = h - ((pt.p - minP) / span) * (h - 2) - 1;
+          return x.toFixed(1) + ',' + y.toFixed(1);
+        }).join(' ');
+        const stroke = steam.deltaPct > 0.5 ? '#34d399' : (steam.deltaPct < -0.5 ? '#fb7185' : '#94a3b8');
+        const badgeCls = steam.isSteam
+          ? 'bg-amber-400/20 border-amber-400/50 text-amber-200'
+          : 'bg-white/5 border-white/10 text-gray-300';
+        const arrow = steam.deltaPct > 0 ? '\u25B2' : (steam.deltaPct < 0 ? '\u25BC' : '\u2022');
+        return (
+          '<div class="flex items-center justify-between gap-2 px-2.5 py-1 rounded-xl border text-[10px] ' + badgeCls + '">' +
+            '<span class="font-bold truncate">' + (steam.isSteam ? '&#128293; STEAM MOVE ' : 'Line Move ') + esc(teamA.split(' ').slice(-1)[0]) + ': ' + steam.openProbPct.toFixed(1) + '% &rarr; ' + steam.curProbPct.toFixed(1) + '% (' + arrow + (steam.deltaPct >= 0 ? '+' : '') + steam.deltaPct.toFixed(1) + '%)</span>' +
+            '<svg width="' + w + '" height="' + h + '" class="shrink-0" viewBox="0 0 ' + w + ' ' + h + '"><polyline fill="none" stroke="' + stroke + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" points="' + coords + '"/></svg>' +
+          '</div>'
+        );
       }
 
       // Automatic Ticket Grading & Auto-CLV Closing-Line Snapshotting (v6.1)
@@ -3375,11 +3567,22 @@
                 '<div class="rounded-xl px-3 py-2 bg-emerald-500/20 border border-emerald-400/50 text-[11px] text-emerald-200 font-bold flex items-center justify-between gap-2">' +
                   '<div class="min-w-0">' +
                     '<div class="text-emerald-300 font-black">&#9889; GUARANTEED ARB +' + m.arbInfo.roiPct.toFixed(2) + '%</div>' +
-                    '<div class="text-[10px] text-emerald-100/90 font-mono-num">Per $100: Bet $' + m.arbInfo.stakeA.toFixed(2) + ' ' + esc(m.teamA) + ' (' + esc(m.arbInfo.bookA) + ' @ ' + m.arbInfo.bestDecA.toFixed(2) + ') + $' + m.arbInfo.stakeB.toFixed(2) + ' ' + esc(m.teamB) + ' (' + esc(m.arbInfo.bookB) + ' @ ' + m.arbInfo.bestDecB.toFixed(2) + ')</div>' +
+                    '<div class="text-[10px] text-emerald-100/90 font-mono-num">Per ' + curSym() + '100: Bet ' + curSym() + m.arbInfo.stakeA.toFixed(2) + ' ' + esc(m.teamA) + ' (' + esc(m.arbInfo.bookA) + ' @ ' + m.arbInfo.bestDecA.toFixed(2) + ') + ' + curSym() + m.arbInfo.stakeB.toFixed(2) + ' ' + esc(m.teamB) + ' (' + esc(m.arbInfo.bookB) + ' @ ' + m.arbInfo.bestDecB.toFixed(2) + ')</div>' +
                   '</div>' +
                   '<button type="button" data-open-arb="' + esc(m.id) + '" class="m3-ripple shrink-0 px-2.5 py-1.5 rounded-lg bg-emerald-400 text-black text-[10px] font-black">Calc Split</button>' +
                 '</div>'
               ) : '') +
+
+              // Top-Down Sharp Devig Mispricing Banner (v7.0: Pinnacle/Sharp Consensus vs Soft Book)
+              (m.sharpEv && m.sharpEv.hasSharpEv ? (
+                '<div class="rounded-xl px-3 py-2 bg-cyan-500/15 border border-cyan-400/45 text-[11px] text-cyan-200 font-bold">' +
+                  '<div class="text-cyan-300 font-black">&#127919; SHARP DEVIG +' + m.sharpEv.evPct.toFixed(1) + '% EV · ' + esc(m.sharpEv.team) + '</div>' +
+                  '<div class="text-[10px] text-cyan-100/90 font-mono-num">' + esc(m.sharpEv.softBook) + ' @ ' + m.sharpEv.softDec.toFixed(2) + ' vs ' + esc(m.sharpEv.sharpBook) + ' Fair ' + m.sharpEv.sharpFairDec.toFixed(2) + ' (' + m.sharpEv.sharpFairProb.toFixed(1) + '%) · Safe ' + curSym() + m.sharpEv.kellyStake.toFixed(0) + '</div>' +
+                '</div>'
+              ) : '') +
+
+              // Odds-History Steam Move SVG Sparkline (v7.0)
+              (m.steamTrack && m.steamTrack.hasHistory ? buildSteamSparklineHtml(m.steamTrack, m.teamA) : '') +
 
               // Adverse-Selection Trap Risk Guard Banner
               (ev.trapWarning ? (
@@ -3420,6 +3623,32 @@
                   ) : '') +
                 '</div>'
               ) : '') +
+
+              // Esports Bo3/Bo5 Series Map Handicap & Total Maps Strip (v7.0)
+              ((function() {
+                if ((m.category !== 'esports' && m.category !== 'lol') || !EQ || typeof EQ.evaluateSeriesHandicaps !== 'function') return '';
+                const bo = Number(m.bo) || 3;
+                if (bo < 3) return '';
+                // Recover single-map win prob approx from series prob
+                const pSer = Math.max(0.06, Math.min(0.94, ev.finalPA || 0.5));
+                const zMap = Math.log(pSer / (1 - pSer)) / (bo >= 5 ? 1.85 : 1.45);
+                const pMap = 1 / (1 + Math.exp(-zMap));
+                const sh = EQ.evaluateSeriesHandicaps(pMap, bo);
+                if (!sh) return '';
+                const favName = ev.pickIsA ? m.teamA : m.teamB;
+                const dogName = ev.pickIsA ? m.teamB : m.teamA;
+                const favMinus = ev.pickIsA ? sh.handicapAMinus15 : sh.handicapBMinus15;
+                const dogPlus = ev.pickIsA ? sh.handicapBPlus15 : sh.handicapAPlus15;
+                const totOv = bo >= 5 ? sh.over35Maps : sh.over25Maps;
+                const totLbl = bo >= 5 ? 'O3.5 Maps' : 'O2.5 Maps';
+                return (
+                  '<div class="flex flex-wrap gap-1.5 text-[10px]">' +
+                    '<span class="px-2 py-1 rounded-xl bg-fuchsia-500/12 border border-fuchsia-400/30 text-fuchsia-200 font-bold font-mono-num">Bo' + bo + ' ' + esc(favName.split(' ')[0]) + ' -1.5: ' + favMinus.probPct.toFixed(0) + '% (' + favMinus.fairDec.toFixed(2) + 'x)</span>' +
+                    '<span class="px-2 py-1 rounded-xl bg-cyan-500/12 border border-cyan-400/30 text-cyan-200 font-bold font-mono-num">' + esc(dogName.split(' ')[0]) + ' +1.5: ' + dogPlus.probPct.toFixed(0) + '% (' + dogPlus.fairDec.toFixed(2) + 'x)</span>' +
+                    '<span class="px-2 py-1 rounded-xl bg-amber-400/12 border border-amber-400/30 text-amber-200 font-bold font-mono-num">' + totLbl + ': ' + totOv.probPct.toFixed(0) + '% (' + totOv.fairDec.toFixed(2) + 'x)</span>' +
+                  '</div>'
+                );
+              })()) +
 
               // Action Row
               '<div class="flex items-center justify-between gap-2">' +
@@ -3795,6 +4024,22 @@
         if (curEl) curEl.value = state.currency;
         const tzEl = document.getElementById('tzModeSelect');
         if (tzEl) tzEl.value = state.tzMode;
+        const bmEl = document.getElementById('betModeSelect');
+        if (bmEl) bmEl.value = state.betMode || 'PAPER';
+        const w = Array.isArray(state.wallets) && state.wallets.length >= 3 ? state.wallets : [
+          { name: 'Book A', balance: 5000 }, { name: 'Book B', balance: 5000 }, { name: 'GCash Reserve', balance: 2000 }
+        ];
+        ['A', 'B', 'C'].forEach(function(lbl, idx) {
+          const nEl = document.getElementById('walletName' + lbl);
+          const bEl = document.getElementById('walletBal' + lbl);
+          if (nEl) nEl.value = w[idx].name;
+          if (bEl) bEl.value = w[idx].balance;
+        });
+        const wTotEl = document.getElementById('walletTotalPill');
+        if (wTotEl) {
+          const tot = w.reduce((acc, x) => acc + (Number(x.balance) || 0), 0);
+          wTotEl.textContent = curSym() + Math.round(tot).toLocaleString();
+        }
 
         const proofBox = document.getElementById('mlTrainingProofBox');
         if (proofBox && window.EdgeOSTrainedV5 && window.EdgeOSTrainedV5.summary) {
@@ -4168,17 +4413,21 @@
             id: 'pick_' + Date.now(),
             matchId: m.id,
             league: m.league,
+            teamA: m.teamA,
+            teamB: m.teamB,
             matchup: m.teamA + ' vs ' + m.teamB,
             pickTeam: ev.pickTeam,
             predProb: ev.pickProb,
             marketProb: ev.marketPickProb,
             closingProb: null,
             paperStake: paperStake,
+            betMode: state.betMode || 'PAPER',
             result: 'OPEN',
             createdAt: new Date().toISOString()
           });
           writeStore('edgeos_picks_v1', state.picks);
-          showToast((ev.juiceWarning ? 'Tracked (Watch -EV Juice!): ' : 'Paper ticket logged: ') + ev.pickTeam + ' ($' + paperStake + ')');
+          const modeLbl = (state.betMode === 'REAL') ? 'REAL ticket logged: ' : 'PAPER ticket logged: ';
+          showToast((ev.juiceWarning ? 'Tracked (Watch -EV Juice!): ' : modeLbl) + ev.pickTeam + ' (' + curSym() + paperStake + ')');
           renderAll();
         }
       });
@@ -4368,25 +4617,140 @@
         showToast('Kickoff clock set to ' + (state.tzMode === 'PHT' ? 'Manila (PHT)' : 'Device Local'));
         renderAll();
       });
+      const bmSel = document.getElementById('betModeSelect');
+      if (bmSel) bmSel.addEventListener('change', function(e) {
+        state.betMode = e.target.value === 'REAL' ? 'REAL' : 'PAPER';
+        writeStore('edgeos_bet_mode', state.betMode);
+        showToast('Tracking mode: ' + (state.betMode === 'REAL' ? 'REAL Money' : 'PAPER Sandbox'));
+        renderAll();
+      });
 
-      // Loss-Prevention Modal: Live Profit Hedge, Cross-Book Arb & Parlay Trap Detector
+      function saveWalletsFromInputs() {
+        const next = ['A', 'B', 'C'].map(function(lbl, idx) {
+          const nEl = document.getElementById('walletName' + lbl);
+          const bEl = document.getElementById('walletBal' + lbl);
+          return {
+            name: (nEl && nEl.value.trim()) ? nEl.value.trim() : ('Book ' + lbl),
+            balance: Math.max(0, Number(bEl ? bEl.value : 0) || 0)
+          };
+        });
+        state.wallets = next;
+        writeStore('edgeos_wallets_v7', next);
+        const wTotEl = document.getElementById('walletTotalPill');
+        if (wTotEl) {
+          const tot = next.reduce((acc, x) => acc + x.balance, 0);
+          wTotEl.textContent = curSym() + Math.round(tot).toLocaleString();
+        }
+      }
+      ['walletNameA', 'walletBalA', 'walletNameB', 'walletBalB', 'walletNameC', 'walletBalC'].forEach(function(id) {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('change', saveWalletsFromInputs);
+      });
+
+      // 1-Tap JSON/CSV Backup & Restore (v7.0)
+      function triggerTextDownload(filename, mime, content) {
+        try {
+          const blob = new Blob([content], { type: mime });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(function() { document.body.removeChild(a); URL.revokeObjectURL(url); }, 300);
+          return true;
+        } catch (e) { return false; }
+      }
+      const expJsonBtn = document.getElementById('exportJsonBtn');
+      if (expJsonBtn) expJsonBtn.addEventListener('click', function() {
+        const payload = {
+          version: '7.0',
+          exportedAt: new Date().toISOString(),
+          bankroll: state.bankroll,
+          currency: state.currency,
+          tzMode: state.tzMode,
+          betMode: state.betMode,
+          dailyStopPct: state.dailyStopPct,
+          maxBetPct: state.maxBetPct,
+          maxLossStreak: state.maxLossStreak,
+          wallets: state.wallets,
+          picks: state.picks,
+          oddsHistory: state.oddsHistory
+        };
+        const txt = JSON.stringify(payload, null, 2);
+        const ok = triggerTextDownload('edgeos-backup-v7.json', 'application/json', txt);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(txt).catch(function() {});
+        }
+        showToast(ok ? 'Backup JSON downloaded (& copied)' : 'Backup JSON copied to clipboard');
+      });
+      const impJsonBtn = document.getElementById('importJsonBtn');
+      const impJsonFile = document.getElementById('importJsonFile');
+      if (impJsonBtn && impJsonFile) {
+        impJsonBtn.addEventListener('click', function() { impJsonFile.click(); });
+        impJsonFile.addEventListener('change', function(e) {
+          const f = e.target.files && e.target.files[0];
+          if (!f) return;
+          const reader = new FileReader();
+          reader.onload = function() {
+            try {
+              const d = JSON.parse(String(reader.result || '{}'));
+              if (Array.isArray(d.picks)) { state.picks = d.picks; writeStore('edgeos_picks_v1', d.picks); }
+              if (Array.isArray(d.wallets)) { state.wallets = d.wallets; writeStore('edgeos_wallets_v7', d.wallets); }
+              if (typeof d.bankroll === 'number') { state.bankroll = d.bankroll; writeStore('edgeos_bankroll', d.bankroll); }
+              if (d.currency) { state.currency = d.currency; writeStore('edgeos_currency', d.currency); }
+              if (d.tzMode) { state.tzMode = d.tzMode; writeStore('edgeos_tz_mode', d.tzMode); }
+              if (d.betMode) { state.betMode = d.betMode; writeStore('edgeos_bet_mode', d.betMode); }
+              showToast('Restored ' + state.picks.length + ' picks & wallets!');
+              renderAll();
+            } catch (err) {
+              showToast('Invalid EdgeOS JSON backup file');
+            }
+          };
+          reader.readAsText(f);
+        });
+      }
+      const expCsvBtn = document.getElementById('exportCsvBtn');
+      if (expCsvBtn) expCsvBtn.addEventListener('click', function() {
+        const rows = [['Date', 'League', 'Match', 'Pick', 'Mode', 'ModelProb', 'MarketProb', 'ClosingProb', 'Stake', 'Result', 'FinalScore']];
+        (state.picks || []).forEach(function(p) {
+          rows.push([
+            p.createdAt || '', p.league || '', (p.teamA || '') + ' vs ' + (p.teamB || ''),
+            p.pickTeam || '', p.betMode || state.betMode || 'PAPER',
+            p.predProb ? (p.predProb * 100).toFixed(1) + '%' : '',
+            p.marketProb ? (p.marketProb * 100).toFixed(1) + '%' : '',
+            p.closingProb ? (p.closingProb * 100).toFixed(1) + '%' : '',
+            p.paperStake || '', p.result || 'OPEN', p.finalScore || ''
+          ]);
+        });
+        const csv = rows.map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\n');
+        const ok = triggerTextDownload('edgeos-picks-v7.csv', 'text/csv', csv);
+        showToast(ok ? ('Exported ' + (state.picks || []).length + ' picks to CSV') : 'CSV export unavailable');
+      });
+
+      // Loss-Prevention Modal: Live Profit Hedge, Cross-Book Arb, Parlay Trap & Props/MLBB (v7.0)
       function setHedgeMode(mode) {
-        const m = (mode === 'arb' || mode === 'parlay') ? mode : 'live';
+        const m = (mode === 'arb' || mode === 'parlay' || mode === 'tools') ? mode : 'live';
         const livePane = document.getElementById('hedgeLivePane');
         const arbPane = document.getElementById('hedgeArbPane');
         const parPane = document.getElementById('hedgeParlayPane');
+        const tlsPane = document.getElementById('hedgeToolsPane');
         const liveBtn = document.getElementById('hedgeModeLiveBtn');
         const arbBtn = document.getElementById('hedgeModeArbBtn');
         const parBtn = document.getElementById('hedgeModeParlayBtn');
+        const tlsBtn = document.getElementById('hedgeModeToolsBtn');
         if (!livePane || !arbPane) return;
         livePane.classList.toggle('hidden', m !== 'live');
         arbPane.classList.toggle('hidden', m !== 'arb');
         if (parPane) parPane.classList.toggle('hidden', m !== 'parlay');
+        if (tlsPane) tlsPane.classList.toggle('hidden', m !== 'tools');
         liveBtn.className = 'm3-ripple py-2 rounded-xl ' + (m === 'live' ? 'font-black bg-emerald-500 text-black' : 'font-bold text-gray-300');
         arbBtn.className = 'm3-ripple py-2 rounded-xl ' + (m === 'arb' ? 'font-black bg-emerald-500 text-black' : 'font-bold text-gray-300');
         if (parBtn) parBtn.className = 'm3-ripple py-2 rounded-xl ' + (m === 'parlay' ? 'font-black bg-emerald-500 text-black' : 'font-bold text-gray-300');
+        if (tlsBtn) tlsBtn.className = 'm3-ripple py-2 rounded-xl ' + (m === 'tools' ? 'font-black bg-emerald-500 text-black' : 'font-bold text-gray-300');
         if (m === 'arb') updateArbCalc();
         else if (m === 'parlay') updateParlayCalc();
+        else if (m === 'tools') { updatePropTool(); updateMlbbTool(); }
         else updateHedgeCalc();
       }
       function updateHedgeCalc() {
@@ -4425,12 +4789,20 @@
           return;
         }
         const statusCol = res.isArb ? 'text-emerald-300' : 'text-rose-300';
+        let walletHtml = '';
+        if (typeof SQ.checkMultiBookArbFeasibility === 'function') {
+          const wf = SQ.checkMultiBookArbFeasibility(res.stakeA, res.stakeB, state.wallets);
+          walletHtml = wf.ready
+            ? '<div class="text-[10px] text-emerald-300 font-bold pt-1 border-t border-white/10">&#9989; Wallet Ready: ' + esc(wf.bookA) + ' (' + cs + wf.balA + ') &amp; ' + esc(wf.bookB) + ' (' + cs + wf.balB + ') cover both legs.</div>'
+            : '<div class="text-[10px] text-amber-300 font-bold pt-1 border-t border-white/10">&#9888; Wallet Shortfall: ' + (wf.shortA > 0 ? ('Top up ' + esc(wf.bookA) + ' +' + cs + wf.shortA.toFixed(0) + ' ') : '') + (wf.shortB > 0 ? ('Top up ' + esc(wf.bookB) + ' +' + cs + wf.shortB.toFixed(0)) : '') + ' before firing!</div>';
+        }
         out.innerHTML =
           '<div class="font-black ' + statusCol + '">' + (res.isArb ? ('&#9889; GUARANTEED SUREBET (+' + res.roiPct.toFixed(2) + '% ROI)') : ('No Arb — Combined Implied ' + res.invSumPct.toFixed(2) + '% (Vig ' + (res.invSumPct - 100).toFixed(2) + '%)')) + '</div>' +
           '<div class="flex justify-between gap-2"><span class="text-gray-400">Book A (' + dA.toFixed(3) + 'x) Stake:</span><span class="font-mono-num font-black text-white">' + cs + res.stakeA.toFixed(2) + '</span></div>' +
           '<div class="flex justify-between gap-2"><span class="text-gray-400">Book B (' + dB.toFixed(3) + 'x) Stake:</span><span class="font-mono-num font-black text-white">' + cs + res.stakeB.toFixed(2) + '</span></div>' +
           '<div class="flex justify-between gap-2"><span class="text-gray-400">Total Payout (Either Side):</span><span class="font-mono-num font-bold text-white">' + cs + res.payout.toFixed(2) + '</span></div>' +
           '<div class="flex justify-between gap-2"><span class="text-gray-400">Guaranteed Net Profit:</span><span class="font-mono-num font-black ' + statusCol + '">' + (res.guaranteedProfit >= 0 ? '+' : '') + cs + res.guaranteedProfit.toFixed(2) + '</span></div>' +
+          walletHtml +
           '<div class="text-[10px] text-gray-400 pt-1 border-t border-white/10">Check book fees, limits &amp; identical settlement rules (e.g. OT included) before placing both legs simultaneously.</div>';
       }
       function updateParlayCalc() {
@@ -4456,6 +4828,39 @@
           '<div class="flex justify-between gap-2"><span class="text-gray-400">Parlay EV %:</span><span class="font-mono-num font-black ' + col + '">' + (res.evPct >= 0 ? '+' : '') + res.evPct.toFixed(1) + '% EV</span></div>' +
           '<div class="flex justify-between gap-2"><span class="text-gray-400">Payout If All ' + res.legCount + ' Hit:</span><span class="font-mono-num font-bold text-white">' + cs + res.payout.toFixed(2) + ' (+' + cs + res.netProfit.toFixed(2) + ')</span></div>';
       }
+      function updatePropTool() {
+        const out = document.getElementById('propToolOut');
+        if (!out || !SQ || typeof SQ.evaluateStarOutPropBump !== 'function') return;
+        const res = SQ.evaluateStarOutPropBump(
+          document.getElementById('propBaseAvg').value,
+          document.getElementById('propStarUsg').value,
+          document.getElementById('propBookLine').value,
+          document.getElementById('propStatType').value,
+          document.getElementById('propBookOdds').value
+        );
+        if (!res) { out.innerHTML = '<span class="text-gray-400">Enter player avg &amp; book line.</span>'; return; }
+        const col = res.isPlay ? 'text-emerald-300' : (res.evPct >= 0 ? 'text-cyan-300' : 'text-rose-300');
+        out.innerHTML =
+          '<div class="font-black ' + col + '">' + (res.isPlay ? '&#9733; PLAY: ' : 'Lean: ') + esc(res.pickLabel) + ' (' + res.pickProbPct.toFixed(1) + '% · ' + (res.evPct >= 0 ? '+' : '') + res.evPct.toFixed(1) + '% EV)</div>' +
+          '<div class="text-[10px] text-gray-300 font-mono-num">Proj Mean: ' + res.projMean + ' (+' + res.bumpPct + '% usage bump from ' + res.baseAvg + ') · Fair ' + res.fairDec.toFixed(2) + 'x vs Book ' + res.bookDec.toFixed(2) + 'x</div>';
+      }
+      function updateMlbbTool() {
+        const out = document.getElementById('mlbbToolOut');
+        if (!out || !EQ || typeof EQ.evaluateMlbbLiveObjective !== 'function') return;
+        const preP = Math.max(15, Math.min(85, Number(document.getElementById('mlbbPreP').value) || 50)) / 100;
+        const res = EQ.evaluateMlbbLiveObjective(
+          document.getElementById('mlbbGold').value,
+          document.getElementById('mlbbTurrets').value,
+          document.getElementById('mlbbTurtles').value,
+          document.getElementById('mlbbLord').value,
+          document.getElementById('mlbbMin').value,
+          preP
+        );
+        if (!res) return;
+        out.innerHTML =
+          '<div class="font-black text-fuchsia-200">' + esc(res.summary) + '</div>' +
+          '<div class="text-[10px] text-gray-300 font-mono-num">Fair Live Odds: Team A ' + res.fairDecA.toFixed(2) + 'x (' + res.liveMapPct.toFixed(1) + '%) · Team B ' + res.fairDecB.toFixed(2) + 'x (' + (100 - res.liveMapPct).toFixed(1) + '%)</div>';
+      }
       function openHedgeModal(mode, prefill) {
         const modal = document.getElementById('hedgeModal');
         if (!modal) return;
@@ -4467,7 +4872,7 @@
           if (prefill.oddsA !== undefined) document.getElementById('aOddsA').value = prefill.oddsA;
           if (prefill.oddsB !== undefined) document.getElementById('aOddsB').value = prefill.oddsB;
         }
-        setHedgeMode(mode === 'arb' ? 'arb' : (mode === 'parlay' ? 'parlay' : 'live'));
+        setHedgeMode(mode === 'arb' ? 'arb' : (mode === 'parlay' ? 'parlay' : (mode === 'tools' ? 'tools' : 'live')));
         modal.classList.remove('hidden');
         modal.classList.add('flex');
       }
@@ -4489,6 +4894,8 @@
       if (hmArbBtn) hmArbBtn.addEventListener('click', function() { setHedgeMode('arb'); });
       const hmParBtn = document.getElementById('hedgeModeParlayBtn');
       if (hmParBtn) hmParBtn.addEventListener('click', function() { setHedgeMode('parlay'); });
+      const hmTlsBtn = document.getElementById('hedgeModeToolsBtn');
+      if (hmTlsBtn) hmTlsBtn.addEventListener('click', function() { setHedgeMode('tools'); });
       ['hOrigStake', 'hOrigOdds', 'hOppOdds'].forEach(function(id) {
         const el = document.getElementById(id);
         if (el) el.addEventListener('input', updateHedgeCalc);
@@ -4500,6 +4907,16 @@
       ['pStake', 'pLeg1Odds', 'pLeg1Prob', 'pLeg2Odds', 'pLeg2Prob', 'pLeg3Odds', 'pLeg3Prob', 'pLeg4Odds', 'pLeg4Prob'].forEach(function(id) {
         const el = document.getElementById(id);
         if (el) el.addEventListener('input', updateParlayCalc);
+      });
+      ['propStatType', 'propBaseAvg', 'propStarUsg', 'propBookLine', 'propBookOdds'].forEach(function(id) {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('input', updatePropTool);
+        if (el) el.addEventListener('change', updatePropTool);
+      });
+      ['mlbbMin', 'mlbbGold', 'mlbbTurrets', 'mlbbTurtles', 'mlbbLord', 'mlbbPreP'].forEach(function(id) {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('input', updateMlbbTool);
+        if (el) el.addEventListener('change', updateMlbbTool);
       });
 
       // Add Match Modal

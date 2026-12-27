@@ -22,20 +22,20 @@ jobs:
       - name: Build EdgeOS Debug APK
         run: gradle assembleDebug --no-daemon
       - name: Copy Named APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk EdgeOS-v6.1-ProPH-debug.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk EdgeOS-v7.0-SharpPH-debug.apk
       - name: Upload EdgeOS APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: EdgeOS-v6.1-ProPH-APK
-          path: EdgeOS-v6.1-ProPH-debug.apk
-      - name: Attach APK to v6.1 GitHub Release
+          name: EdgeOS-v7.0-SharpPH-APK
+          path: EdgeOS-v7.0-SharpPH-debug.apk
+      - name: Attach APK to v7.0 GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v6.1 >/dev/null 2>&1; then
-            gh release upload v6.1 EdgeOS-v6.1-ProPH-debug.apk --clobber
+          if gh release view v7.0 >/dev/null 2>&1; then
+            gh release upload v7.0 EdgeOS-v7.0-SharpPH-debug.apk --clobber
           else
-            gh release create v6.1 EdgeOS-v6.1-ProPH-debug.apk \
-              --title "EdgeOS v6.1 — Auto-Grading/CLV, PH Mode (PHP/PHT), Parlay Trap Detector & Pro Quant Suite" \
-              --notes "EdgeOS v6.1 — Fully automatic WIN/LOSS ticket grading + Auto-CLV closing-line snapshotting, Philippines Mode (PHP currency & Manila PHT kickoff clock), Parlay Vig/Trap Detector (2-4 legs), 30-min Surebet/Steam Alert Radar workflow, plus full v6.0 Pro Quant Suite (NHL Goalie GSAA, Soccer Live xG, Outdoor Weather/Altitude, Spreads & Totals, 2,216-pair Dota 2 Counter-Matrix, Live CS2/VAL MR12 DP, Weekly Auto-Retrain, and Bankroll Shield)."
+            gh release create v7.0 EdgeOS-v7.0-SharpPH-debug.apk \
+              --title "EdgeOS v7.0 — Sharp PH Edition (Top-Down Pinnacle Devig, Steam Sparklines, MLBB/Props & Multi-Book Wallets)" \
+              --notes "EdgeOS v7.0 Sharp PH Edition — Top-Down Sharp Devig Scanner (Power-method Pinnacle/Sharp consensus vs soft books), Odds-History Steam Move SVG Sparklines, MLBB (MPL PH) Pro Counter-Picks & Live Turtle/Lord Objective Engine, Bo3/Bo5 Esports Map Handicaps (-1.5/+1.5 & O/U Maps), NBA/Esports Star-Out Prop Usage Booster, Multi-Book Wallet Split with Arb Readiness Check, Paper/Real Sandbox Mode, 1-Tap JSON/CSV Backup & Restore, and Native Android Background Arb/Sharp Push Alerts."
           fi

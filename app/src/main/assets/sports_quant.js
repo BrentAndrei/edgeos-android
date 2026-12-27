@@ -1047,6 +1047,189 @@
     };
   }
 
+  // ==========================================================================
+  // 7. EDGEOS v7.0 SHARP DEVIG SCANNER, STEAM TRACKER, PROPS & MULTI-BOOK WALLET
+  // ==========================================================================
+  const SHARP_BOOK_PRIORITY = ['pinnacle', 'betfair_ex_eu', 'betfair', 'lowvig', 'betonlineag', 'bovada', 'matchbook'];
+
+  function scanSharpMispricing(bookmakers, homeName, awayName, bankroll, maxBetPct) {
+    if (!Array.isArray(bookmakers) || bookmakers.length < 2) return null;
+    const hLow = String(homeName || '').toLowerCase();
+    const aLow = String(awayName || '').toLowerCase();
+    const extracted = [];
+
+    bookmakers.forEach(function (bm) {
+      const mk = bm && bm.markets && bm.markets.find(function (m) { return m.key === 'h2h'; });
+      if (!mk || !Array.isArray(mk.outcomes) || mk.outcomes.length !== 2) return;
+      const oH = mk.outcomes.find(function (o) { return String(o.name || '').toLowerCase() === hLow; }) || mk.outcomes[0];
+      const oA = mk.outcomes.find(function (o) { return String(o.name || '').toLowerCase() === aLow; }) || mk.outcomes[1];
+      if (!oH || !oA || oH.price <= 1.01 || oA.price <= 1.01) return;
+      extracted.push({
+        key: String(bm.key || bm.title || '').toLowerCase(),
+        title: bm.title || bm.key || 'Book',
+        decH: Number(oH.price),
+        decA: Number(oA.price)
+      });
+    });
+
+    if (extracted.length < 2) return null;
+
+    // Pick sharpest anchor book (Pinnacle > Betfair > LowVig > BetOnline > median consensus)
+    let anchor = null;
+    for (let i = 0; i < SHARP_BOOK_PRIORITY.length; i++) {
+      const hit = extracted.find(function (b) { return b.key === SHARP_BOOK_PRIORITY[i]; });
+      if (hit) { anchor = hit; break; }
+    }
+
+    let fairH, fairA, anchorTitle, anchorVigPct;
+    if (anchor) {
+      const dv = powerDeVig2(1 / anchor.decH, 1 / anchor.decA);
+      fairH = dv.a;
+      fairA = dv.b;
+      anchorTitle = anchor.title;
+      anchorVigPct = dv.vigPct;
+    } else {
+      // Median no-vig consensus across all available books
+      const probsH = extracted.map(function (b) { return powerDeVig2(1 / b.decH, 1 / b.decA).a; }).sort(function (x, y) { return x - y; });
+      const mid = Math.floor(probsH.length / 2);
+      fairH = probsH.length % 2 ? probsH[mid] : 0.5 * (probsH[mid - 1] + probsH[mid]);
+      fairA = clampProb(1 - fairH);
+      anchorTitle = 'Sharp Consensus (' + extracted.length + ' books)';
+      anchorVigPct = 3.5;
+    }
+
+    let best = null;
+    extracted.forEach(function (b) {
+      if (anchor && b.key === anchor.key) return;
+      const evH = (fairH * b.decH - 1.0) * 100.0;
+      const evA = (fairA * b.decA - 1.0) * 100.0;
+      if (evH > (best ? best.evPct : -999)) {
+        best = { side: 'A', team: homeName, softBook: b.title, softDec: b.decH, fairProb: fairH, fairDec: 1 / fairH, evPct: evH };
+      }
+      if (evA > (best ? best.evPct : -999)) {
+        best = { side: 'B', team: awayName, softBook: b.title, softDec: b.decA, fairProb: fairA, fairDec: 1 / fairA, evPct: evA };
+      }
+    });
+
+    if (!best) return null;
+    const ss = calcSafeStake(best.fairProb, 1 / best.softDec, 1.5, bankroll || 1000, maxBetPct || 2, 0.125);
+    return {
+      hasSharpEv: best.evPct >= 1.5,
+      side: best.side,
+      team: best.team,
+      softBook: best.softBook,
+      softDec: Math.round(best.softDec * 100) / 100,
+      sharpBook: anchorTitle,
+      sharpFairProb: Math.round(best.fairProb * 1000) / 10,
+      sharpFairDec: Math.round(best.fairDec * 100) / 100,
+      anchorVigPct: Math.round(anchorVigPct * 100) / 100,
+      evPct: Math.round(best.evPct * 100) / 100,
+      kellyStake: ss.safeStake,
+      booksScanned: extracted.length
+    };
+  }
+
+  function detectSteamMove(historyArr, currentProb) {
+    const cur = clampProb(Number(currentProb) || 0.5);
+    const pts = (Array.isArray(historyArr) ? historyArr : []).filter(function (x) {
+      return x && isFinite(Number(x.p)) && isFinite(Number(x.ts));
+    });
+    if (pts.length < 2) {
+      return { hasHistory: false, isSteam: false, deltaPct: 0, vel60mPct: 0, direction: 'FLAT', points: pts };
+    }
+    const first = pts[0];
+    const nowTs = pts[pts.length - 1].ts;
+    const totalDeltaPct = (cur - Number(first.p)) * 100.0;
+
+    // Look back up to 60 minutes for sharp steam velocity
+    let ref60 = first;
+    for (let i = pts.length - 1; i >= 0; i--) {
+      ref60 = pts[i];
+      if (nowTs - pts[i].ts >= 3600000) break;
+    }
+    const vel60mPct = (cur - Number(ref60.p)) * 100.0;
+    const isSteam = Math.abs(totalDeltaPct) >= 3.5 || Math.abs(vel60mPct) >= 2.5;
+    const dir = totalDeltaPct >= 1.0 ? 'UP' : (totalDeltaPct <= -1.0 ? 'DOWN' : 'FLAT');
+
+    return {
+      hasHistory: true,
+      isSteam: isSteam,
+      deltaPct: Math.round(totalDeltaPct * 10) / 10,
+      vel60mPct: Math.round(vel60mPct * 10) / 10,
+      direction: dir,
+      openProbPct: Math.round(Number(first.p) * 1000) / 10,
+      curProbPct: Math.round(cur * 1000) / 10,
+      points: pts
+    };
+  }
+
+  function evaluateStarOutPropBump(playerAvg, missingStarUsagePct, bookLine, statType, oddsInput) {
+    const base = Math.max(0.5, Number(playerAvg) || 0);
+    const usg = Math.max(0, Math.min(45, Number(missingStarUsagePct) || 0));
+    const line = Math.max(0.5, Number(bookLine) || 0);
+    if (!base || !line) return null;
+
+    const st = String(statType || 'PTS').toUpperCase();
+    // Empirical NBA teammate usage redistribution factor + stat volatility (std dev)
+    const cfg = {
+      PTS: { bumpMult: 0.0058, sigmaFrac: 0.34, minSigma: 3.6, label: 'Points' },
+      AST: { bumpMult: 0.0065, sigmaFrac: 0.38, minSigma: 1.7, label: 'Assists' },
+      REB: { bumpMult: 0.0032, sigmaFrac: 0.32, minSigma: 2.0, label: 'Rebounds' },
+      PRA: { bumpMult: 0.0052, sigmaFrac: 0.27, minSigma: 5.4, label: 'Pts+Reb+Ast' },
+      KILLS: { bumpMult: 0.0040, sigmaFrac: 0.30, minSigma: 3.0, label: 'Esports Kills' }
+    }[st] || { bumpMult: 0.0055, sigmaFrac: 0.34, minSigma: 3.5, label: st };
+
+    const bumpPct = usg * cfg.bumpMult; // e.g. 30% USG star out -> +17.4% pts projection bump
+    const projMean = base * (1.0 + bumpPct);
+    const sigma = Math.max(cfg.minSigma, projMean * cfg.sigmaFrac);
+    const pOver = clampProb(normCdfSq((projMean - line) / sigma));
+    const pUnder = clampProb(1.0 - pOver);
+    const pickOver = pOver >= 0.5;
+    const pickProb = pickOver ? pOver : pUnder;
+    const decOdds = parseOddsToDecimal(oddsInput) || 1.9091; // default -110
+    const evPct = ((pickProb * decOdds) - 1.0) * 100.0;
+
+    return {
+      statLabel: cfg.label,
+      baseAvg: Math.round(base * 10) / 10,
+      bumpPct: Math.round(bumpPct * 1000) / 10,
+      projMean: Math.round(projMean * 10) / 10,
+      bookLine: line,
+      pickSide: pickOver ? 'OVER' : 'UNDER',
+      pickLabel: (pickOver ? 'OVER ' : 'UNDER ') + line + ' ' + st,
+      pickProbPct: Math.round(pickProb * 1000) / 10,
+      fairDec: Math.round((1 / pickProb) * 100) / 100,
+      bookDec: Math.round(decOdds * 100) / 100,
+      evPct: Math.round(evPct * 10) / 10,
+      isPlay: evPct >= 3.0 && pickProb >= 0.55
+    };
+  }
+
+  function checkMultiBookArbFeasibility(stakeA, stakeB, wallets) {
+    const sA = Math.max(0, Number(stakeA) || 0);
+    const sB = Math.max(0, Number(stakeB) || 0);
+    const list = (Array.isArray(wallets) ? wallets : []).map(function (w) {
+      return { name: String(w.name || 'Book'), balance: Math.max(0, Number(w.balance) || 0) };
+    });
+    const balA = list[0] ? list[0].balance : 0;
+    const balB = list[1] ? list[1].balance : 0;
+    const nameA = list[0] ? list[0].name : 'Book A';
+    const nameB = list[1] ? list[1].name : 'Book B';
+    const shortA = Math.max(0, sA - balA);
+    const shortB = Math.max(0, sB - balB);
+    const totalLiquid = list.reduce(function (acc, w) { return acc + w.balance; }, 0);
+    return {
+      ready: shortA <= 0.01 && shortB <= 0.01,
+      bookA: nameA,
+      bookB: nameB,
+      balA: Math.round(balA * 100) / 100,
+      balB: Math.round(balB * 100) / 100,
+      shortA: Math.round(shortA * 100) / 100,
+      shortB: Math.round(shortB * 100) / 100,
+      totalLiquid: Math.round(totalLiquid * 100) / 100
+    };
+  }
+
   global.EdgeOSSportsQuant = {
     syncEspnStandings: syncEspnStandings,
     lookupTeamStanding: lookupTeamStanding,
@@ -1062,6 +1245,10 @@
     getTrainedMarketBlend: getTrainedMarketBlend,
     evaluateSpreadAndTotal: evaluateSpreadAndTotal,
     evaluateParlay: evaluateParlay,
+    scanSharpMispricing: scanSharpMispricing,
+    detectSteamMove: detectSteamMove,
+    evaluateStarOutPropBump: evaluateStarOutPropBump,
+    checkMultiBookArbFeasibility: checkMultiBookArbFeasibility,
     powerDeVig2: powerDeVig2,
     powerDeVig3Way: powerDeVig3Way,
     parseEspnOdds: parseEspnOdds,
