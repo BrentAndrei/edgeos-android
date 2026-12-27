@@ -22,20 +22,20 @@ jobs:
       - name: Build EdgeOS Debug APK
         run: gradle assembleDebug --no-daemon
       - name: Copy Named APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk EdgeOS-v7.0-SharpPH-debug.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk EdgeOS-v7.1-SharpPH-debug.apk
       - name: Upload EdgeOS APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: EdgeOS-v7.0-SharpPH-APK
-          path: EdgeOS-v7.0-SharpPH-debug.apk
-      - name: Attach APK to v7.0 GitHub Release
+          name: EdgeOS-v7.1-SharpPH-APK
+          path: EdgeOS-v7.1-SharpPH-debug.apk
+      - name: Attach APK to v7.1 GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v7.0 >/dev/null 2>&1; then
-            gh release upload v7.0 EdgeOS-v7.0-SharpPH-debug.apk --clobber
+          if gh release view v7.1 >/dev/null 2>&1; then
+            gh release upload v7.1 EdgeOS-v7.1-SharpPH-debug.apk --clobber
           else
-            gh release create v7.0 EdgeOS-v7.0-SharpPH-debug.apk \
-              --title "EdgeOS v7.0 — Sharp PH Edition (Top-Down Pinnacle Devig, Steam Sparklines, MLBB/Props & Multi-Book Wallets)" \
-              --notes "EdgeOS v7.0 Sharp PH Edition — Top-Down Sharp Devig Scanner (Power-method Pinnacle/Sharp consensus vs soft books), Odds-History Steam Move SVG Sparklines, MLBB (MPL PH) Pro Counter-Picks & Live Turtle/Lord Objective Engine, Bo3/Bo5 Esports Map Handicaps (-1.5/+1.5 & O/U Maps), NBA/Esports Star-Out Prop Usage Booster, Multi-Book Wallet Split with Arb Readiness Check, Paper/Real Sandbox Mode, 1-Tap JSON/CSV Backup & Restore, and Native Android Background Arb/Sharp Push Alerts."
+            gh release create v7.1 EdgeOS-v7.1-SharpPH-debug.apk \
+              --title "EdgeOS v7.1 — Sharp PH Hotfix (Fixes Esports/LoL Blank List + Live Sync Render)" \
+              --notes "EdgeOS v7.1 Hotfix — Fixes ReferenceError on EQ/SQ scope in v7.0 that prevented Esports (34+ live/upcoming matches) and LoL cards from rendering and blocked live odds snapshot recording. Adds full simulated-DOM smoke test across all 5 tabs and all 4 calculator tools."
           fi

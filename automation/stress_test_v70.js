@@ -273,4 +273,62 @@ console.log('  2) EdgeOS v7.0 Sharp Devig + Shield (1/8-Kelly <=2% + Locks):', s
 console.log('  3) EdgeOS v7.0 Cross-Book Arb (w/ 4% slippage risk)         :', simArb);
 console.log(`Suite C — Real Historical Out-of-Sample Benchmark:`);
 console.log(`  Real Games: ${TV5.summary.totalGamesFetched} | Strict Holdout: ${TV5.summary.totalHoldoutTested} | Brier: ${TV5.summary.v4AvgBrier} -> ${TV5.summary.v5AvgBrier} (+${TV5.summary.brierGainPct}%) | Dota Counters: ${V6.dotaCounterCount} | MLBB Counters: ${EQ.getStats().mlbbCounterPairs}`);
+
+// ==================== SUITE D: FULL DOM RENDER & MODAL SMOKE TEST ====================
+(function runDomSmokeTest() {
+  const els = {};
+  function mkEl(id, tag) {
+    const ls = {};
+    const cls = new Set();
+    return {
+      id, tagName: (tag || 'DIV').toUpperCase(),
+      value: '', textContent: '', innerHTML: '', checked: false, className: '', style: {}, dataset: {},
+      classList: {
+        add: (...a) => a.forEach(x => cls.add(x)),
+        remove: (...a) => a.forEach(x => cls.delete(x)),
+        toggle: (x, f) => { if (f === undefined) { if (cls.has(x)) cls.delete(x); else cls.add(x); } else if (f) cls.add(x); else cls.delete(x); },
+        contains: x => cls.has(x)
+      },
+      addEventListener: (ev, fn) => { (ls[ev] = ls[ev] || []).push(fn); },
+      setAttribute: () => {}, getAttribute: () => null, closest: () => null,
+      querySelectorAll: () => [], querySelector: () => null,
+      appendChild: () => {}, removeChild: () => {},
+      click: () => (ls.click || []).forEach(fn => fn({ target: els[id], preventDefault() {} })),
+      reset: () => {}
+    };
+  }
+  for (const m of html.matchAll(/<([a-z0-9]+)[^>]*\bid="([^"]+)"/gi)) els[m[2]] = mkEl(m[2], m[1]);
+  for (const m of html.matchAll(/<input[^>]*\bid="([^"]+)"[^>]*\bvalue="([^"]*)"/gi)) if (els[m[1]]) els[m[1]].value = m[2];
+  const dStore = {};
+  const domBox = {
+    console, Math, Date, JSON, Number, String, Boolean, Array, Object, RegExp, Set, Map, Promise, Error, TypeError, ReferenceError,
+    URL: { createObjectURL: () => 'blob:ok', revokeObjectURL: () => {} },
+    Blob: function (a) { this.a = a; },
+    AbortController: function () { this.signal = {}; this.abort = () => {}; },
+    encodeURIComponent, decodeURIComponent, isFinite, isNaN, parseFloat, parseInt,
+    setTimeout: () => 1, clearTimeout: () => {}, setInterval: () => 1, clearInterval: () => {},
+    navigator: { clipboard: { writeText: () => Promise.resolve() } },
+    location: { protocol: 'file:', hostname: '' },
+    matchMedia: () => ({ matches: false }),
+    fetch: () => Promise.reject(new Error('offline-smoke')),
+    localStorage: { getItem: k => (k in dStore ? dStore[k] : null), setItem: (k, v) => { dStore[k] = String(v); }, removeItem: k => { delete dStore[k]; } },
+    document: { hidden: false, body: mkEl('body', 'BODY'), getElementById: id => els[id] || (els[id] = mkEl(id)), createElement: tag => mkEl('tmp_' + tag, tag), addEventListener: () => {} },
+    addEventListener: () => {}
+  };
+  domBox.window = domBox; domBox.globalThis = domBox;
+  vm.createContext(domBox);
+  for (const fname of ['trained_weights_v5.js', 'v6_quant_data.js', 'sports_quant.js', 'esports_quant.js']) {
+    vm.runInContext(fs.readFileSync(path.join(ASSETS, fname), 'utf8'), domBox, { filename: fname });
+  }
+  scripts.forEach((s, idx) => vm.runInContext(s[1], domBox, { filename: `dom-smoke#script-${idx + 1}` }));
+  ['navSports', 'navLol', 'navEsports', 'navPicks', 'navFeeds'].forEach(id => els[id].click());
+  els.openHedgeCalcBtn.click();
+  ['hedgeModeLiveBtn', 'hedgeModeArbBtn', 'hedgeModeParlayBtn', 'hedgeModeToolsBtn'].forEach(id => els[id].click());
+  assert(els.hedgeLiveOut.innerHTML.length > 50, 'Live Hedge calculator must render');
+  assert(els.hedgeArbOut.innerHTML.length > 50, 'Cross-Book Arb calculator must render');
+  assert(els.hedgeParlayOut.innerHTML.length > 50, 'Parlay Trap calculator must render');
+  assert(els.propToolOut.innerHTML.length > 50, 'Star-Out Prop Booster must render');
+  assert(els.mlbbToolOut.innerHTML.length > 50, 'MLBB Live Objective calculator must render');
+  console.log('Suite D — Full DOM Render & 4-Tab Toolkit Smoke Test : PASSED (zero ReferenceErrors across all 5 views & 4 calculators)');
+})();
 console.log('===========================================================================');
