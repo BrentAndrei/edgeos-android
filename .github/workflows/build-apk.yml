@@ -22,20 +22,20 @@ jobs:
       - name: Build EdgeOS Debug APK
         run: gradle assembleDebug --no-daemon
       - name: Copy Named APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk EdgeOS-v7.1-SharpPH-debug.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk EdgeOS-v7.2-SharpPH-debug.apk
       - name: Upload EdgeOS APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: EdgeOS-v7.1-SharpPH-APK
-          path: EdgeOS-v7.1-SharpPH-debug.apk
-      - name: Attach APK to v7.1 GitHub Release
+          name: EdgeOS-v7.2-SharpPH-APK
+          path: EdgeOS-v7.2-SharpPH-debug.apk
+      - name: Attach APK to v7.2 GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v7.1 >/dev/null 2>&1; then
-            gh release upload v7.1 EdgeOS-v7.1-SharpPH-debug.apk --clobber
+          if gh release view v7.2 >/dev/null 2>&1; then
+            gh release upload v7.2 EdgeOS-v7.2-SharpPH-debug.apk --clobber
           else
-            gh release create v7.1 EdgeOS-v7.1-SharpPH-debug.apk \
-              --title "EdgeOS v7.1 — Sharp PH Hotfix (Fixes Esports/LoL Blank List + Live Sync Render)" \
-              --notes "EdgeOS v7.1 Hotfix — Fixes ReferenceError on EQ/SQ scope in v7.0 that prevented Esports (34+ live/upcoming matches) and LoL cards from rendering and blocked live odds snapshot recording. Adds full simulated-DOM smoke test across all 5 tabs and all 4 calculator tools."
+            gh release create v7.2 EdgeOS-v7.2-SharpPH-debug.apk \
+              --title "EdgeOS v7.2 — Real Tip-Off Timestamps & Stale Market Filter" \
+              --notes "EdgeOS v7.2 — Fixes Polymarket NBA/Sports/Esports cards displaying market creation dates (e.g. Dec 13) instead of real game tip-off times (ev.startTime / gameStartTime), fixes chronological sorting so today's live/upcoming games appear first, and filters out ended or >5h-past stale markets."
           fi

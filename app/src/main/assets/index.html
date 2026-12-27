@@ -2508,6 +2508,20 @@
               else if (tagSlugs.includes('basketball') || tagSlugs.includes('ncaab')) { game = 'BASKETBALL'; isSport = true; }
               else { return; }
 
+              // Resolve real match kickoff time (ev.startDate on Polymarket is market creation date, NOT game tip-off!)
+              if (ev.ended === true || ev.closed === true) return;
+              const rawGameStart = ev.startTime || (mkts[0] && mkts[0].gameStartTime) || ev.endDate || null;
+              let realStartIso = null;
+              if (rawGameStart) {
+                const normIso = String(rawGameStart).trim().replace(' ', 'T').replace(/\+00$/, 'Z');
+                const parsedMs = new Date(normIso).getTime();
+                if (!isNaN(parsedMs)) {
+                  realStartIso = new Date(parsedMs).toISOString();
+                  // Drop stale games whose tip-off was >5h ago (unless flagged live)
+                  if (!ev.live && (Date.now() - parsedMs) > 5 * 3600000) return;
+                }
+              }
+
               const obj = {
                 id: 'poly_' + ev.id,
                 category: isSport ? 'sports' : (game === 'LOL' ? 'lol' : 'esports'),
@@ -2523,7 +2537,7 @@
                 bo: low.includes('bo5') ? 5 : (low.includes('bo1') ? 1 : 3),
                 isLive: Boolean(ev.live),
                 statusText: ev.live ? 'LIVE MARKET' : 'Live Odds',
-                startTime: ev.startDate || ev.endDate || null,
+                startTime: realStartIso,
                 remainFrac: 1.0,
                 rawMarketA: parsed.rawMarketA,
                 rawMarketB: parsed.rawMarketB,
