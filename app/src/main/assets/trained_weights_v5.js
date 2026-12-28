@@ -3,278 +3,244 @@
   'use strict';
   global.EdgeOSTrainedV5 = {
   "version": "5.0",
-  "trainedAt": "2026-12-26T15:30:11Z",
+  "trainedAt": "2026-12-28T19:37:47Z",
   "summary": {
-    "totalGamesFetched": 3951,
-    "totalHoldoutTested": 1102,
-    "v4AvgBrier": 0.2309,
-    "v5AvgBrier": 0.2247,
-    "v4AvgLogLoss": 0.6537,
-    "v5AvgLogLoss": 0.6399,
-    "v4AvgAccPct": 62.43,
-    "v5AvgAccPct": 62.7,
-    "v4AvgEcePct": 8.03,
-    "v5AvgEcePct": 7.51,
-    "brierGainPct": 2.69
+    "totalGamesFetched": 3989,
+    "totalHoldoutTested": 1114,
+    "v4AvgBrier": 0.2318,
+    "v5AvgBrier": 0.2238,
+    "v4AvgLogLoss": 0.6557,
+    "v5AvgLogLoss": 0.6359,
+    "v4AvgAccPct": 62.57,
+    "v5AvgAccPct": 61.58,
+    "v4AvgEcePct": 8.23,
+    "v5AvgEcePct": 6.26,
+    "brierGainPct": 3.45
   },
   "models": {
     "NBA": {
       "league": "NBA",
-      "total_games": 444,
-      "usable_games": 381,
-      "train_n": 247,
-      "test_n": 134,
+      "total_games": 450,
+      "usable_games": 386,
+      "train_n": 250,
+      "test_n": 136,
       "mode": "residual",
-      "l2_reg": 1.5,
+      "l2_reg": 40.0,
       "weights": {
         "mode": "residual",
-        "platt_intercept": 0.2279,
-        "platt_slope": -0.2785,
-        "net_diff_w": 0.5499,
-        "pyth_logit_w": 0.4523,
-        "elo_w": 0.2951,
-        "form5_w": -0.2029,
-        "b2b_w": 0.1031,
+        "platt_intercept": -0.0349,
+        "platt_slope": 0.1475,
+        "net_diff_w": 0.1728,
+        "pyth_logit_w": 0.1322,
+        "elo_w": 0.2199,
+        "form5_w": 0.0616,
+        "b2b_w": 0.0229,
         "sigma": 12.0,
-        "opt_quant_w": 0.3
+        "opt_quant_w": 0.55
       },
       "v4_test": {
-        "n": 134,
-        "acc": 58.21,
-        "brier": 0.2347,
-        "logloss": 0.6594,
-        "hc_n": 66,
-        "hc_acc": 65.15,
-        "ece": 12.52
+        "n": 136,
+        "acc": 61.76,
+        "brier": 0.2317,
+        "logloss": 0.653,
+        "hc_n": 68,
+        "hc_acc": 64.71,
+        "ece": 10.93
       },
       "v5_test": {
-        "n": 134,
-        "acc": 62.69,
-        "brier": 0.2263,
-        "logloss": 0.6417,
-        "hc_n": 64,
-        "hc_acc": 70.31,
-        "ece": 9.85
+        "n": 136,
+        "acc": 60.29,
+        "brier": 0.224,
+        "logloss": 0.6375,
+        "hc_n": 48,
+        "hc_acc": 77.08,
+        "ece": 7.95
       },
       "market_bench": {
         "n_paired": 90,
-        "market_brier": 0.2116,
-        "market_acc": 66.67,
-        "quant_brier": 0.2199,
-        "opt_quant_w": 0.3,
-        "oos_market_brier": 0.2127,
-        "oos_ensemble_brier": 0.215,
-        "oos_ensemble_acc": 64.44
+        "market_brier": 0.2202,
+        "market_acc": 67.78,
+        "quant_brier": 0.2175,
+        "opt_quant_w": 0.55,
+        "oos_market_brier": 0.2176,
+        "oos_ensemble_brier": 0.2178,
+        "oos_ensemble_acc": 68.89
       }
     },
     "NFL": {
       "league": "NFL",
-      "total_games": 226,
-      "usable_games": 162,
-      "train_n": 105,
-      "test_n": 57,
-      "mode": "platt",
-      "l2_reg": 0.5,
+      "total_games": 237,
+      "usable_games": 173,
+      "train_n": 112,
+      "test_n": 61,
+      "mode": "residual",
+      "l2_reg": 1.5,
       "weights": {
-        "mode": "platt",
-        "platt_intercept": -0.4286,
-        "platt_slope": 1.5267,
-        "net_diff_w": 0.0,
-        "pyth_logit_w": 0.0,
-        "elo_w": 0.0,
-        "form5_w": 0.0,
+        "mode": "residual",
+        "platt_intercept": -0.1595,
+        "platt_slope": 0.4009,
+        "net_diff_w": 0.1946,
+        "pyth_logit_w": -0.1267,
+        "elo_w": 0.8285,
+        "form5_w": -0.0466,
         "b2b_w": 0.0,
         "sigma": 13.86,
-        "opt_quant_w": 0.1
+        "opt_quant_w": 0.55
       },
       "v4_test": {
-        "n": 57,
-        "acc": 70.18,
-        "brier": 0.2087,
-        "logloss": 0.6063,
-        "hc_n": 15,
-        "hc_acc": 73.33,
-        "ece": 9.62
+        "n": 61,
+        "acc": 67.21,
+        "brier": 0.2196,
+        "logloss": 0.6299,
+        "hc_n": 13,
+        "hc_acc": 69.23,
+        "ece": 6.36
       },
       "v5_test": {
-        "n": 57,
-        "acc": 68.42,
-        "brier": 0.2034,
-        "logloss": 0.5916,
-        "hc_n": 27,
-        "hc_acc": 74.07,
-        "ece": 7.62
+        "n": 61,
+        "acc": 63.93,
+        "brier": 0.2202,
+        "logloss": 0.6245,
+        "hc_n": 38,
+        "hc_acc": 68.42,
+        "ece": 9.64
       },
       "market_bench": {
-        "n_paired": 57,
-        "market_brier": 0.2057,
-        "market_acc": 66.67,
-        "quant_brier": 0.2034,
-        "opt_quant_w": 0.1,
-        "oos_market_brier": 0.2194,
-        "oos_ensemble_brier": 0.2168,
-        "oos_ensemble_acc": 65.52
+        "n_paired": 61,
+        "market_brier": 0.2157,
+        "market_acc": 67.21,
+        "quant_brier": 0.2202,
+        "opt_quant_w": 0.55,
+        "oos_market_brier": 0.2121,
+        "oos_ensemble_brier": 0.2143,
+        "oos_ensemble_acc": 64.52
       }
     },
     "NHL": {
       "league": "NHL",
-      "total_games": 447,
-      "usable_games": 376,
-      "train_n": 244,
-      "test_n": 132,
+      "total_games": 451,
+      "usable_games": 380,
+      "train_n": 247,
+      "test_n": 133,
       "mode": "platt",
       "l2_reg": 0.5,
       "weights": {
         "mode": "platt",
-        "platt_intercept": -0.2567,
-        "platt_slope": 0.4261,
+        "platt_intercept": -0.2715,
+        "platt_slope": 0.6677,
         "net_diff_w": 0.0,
         "pyth_logit_w": 0.0,
         "elo_w": 0.0,
         "form5_w": 0.0,
         "b2b_w": 0.0,
         "sigma": 1.85,
-        "opt_quant_w": 0.1
+        "opt_quant_w": 0.15
       },
       "v4_test": {
-        "n": 132,
-        "acc": 56.06,
-        "brier": 0.245,
-        "logloss": 0.6847,
-        "hc_n": 47,
-        "hc_acc": 63.83,
-        "ece": 2.12
+        "n": 133,
+        "acc": 54.14,
+        "brier": 0.2602,
+        "logloss": 0.7164,
+        "hc_n": 49,
+        "hc_acc": 57.14,
+        "ece": 10.56
       },
       "v5_test": {
-        "n": 132,
-        "acc": 52.27,
-        "brier": 0.249,
-        "logloss": 0.6915,
-        "hc_n": 5,
-        "hc_acc": 40.0,
-        "ece": 8.73
+        "n": 133,
+        "acc": 50.38,
+        "brier": 0.261,
+        "logloss": 0.7167,
+        "hc_n": 23,
+        "hc_acc": 56.52,
+        "ece": 10.62
       },
       "market_bench": {
         "n_paired": 90,
-        "market_brier": 0.2485,
-        "market_acc": 54.44,
-        "quant_brier": 0.2556,
-        "opt_quant_w": 0.1,
-        "oos_market_brier": 0.2642,
-        "oos_ensemble_brier": 0.2628,
-        "oos_ensemble_acc": 53.33
+        "market_brier": 0.2635,
+        "market_acc": 48.89,
+        "quant_brier": 0.2695,
+        "opt_quant_w": 0.15,
+        "oos_market_brier": 0.2727,
+        "oos_ensemble_brier": 0.2729,
+        "oos_ensemble_acc": 44.44
       }
     },
     "SOCCER": {
       "league": "SOCCER_TOP5",
-      "total_games": 494,
-      "usable_games": 349,
-      "train_n": 226,
-      "test_n": 123,
+      "total_games": 504,
+      "usable_games": 359,
+      "train_n": 233,
+      "test_n": 126,
       "mode": "platt",
-      "l2_reg": 0.5,
-      "draw_rate_empirical": 0.2235,
+      "l2_reg": 6.0,
+      "draw_rate_empirical": 0.2256,
       "weights": {
         "mode": "platt",
-        "platt_intercept": -0.3847,
-        "platt_slope": 0.8025,
+        "platt_intercept": -0.3518,
+        "platt_slope": 0.6436,
         "gd_diff_w": 0.0,
         "elo_w": 0.0,
         "form5_w": 0.0,
-        "draw_intercept": -1.0208,
-        "draw_abs_gd_w": -0.268,
+        "draw_intercept": -0.985,
+        "draw_abs_gd_w": -0.2419,
         "opt_quant_w": 0.3
       },
       "v4_test": {
-        "n": 123,
-        "acc": 57.72,
-        "brier": 0.2517,
-        "logloss": 0.6981,
-        "hc_n": 43,
-        "hc_acc": 55.81,
-        "ece": 10.83
+        "n": 126,
+        "acc": 57.94,
+        "brier": 0.2456,
+        "logloss": 0.6847,
+        "hc_n": 41,
+        "hc_acc": 60.98,
+        "ece": 11.31
       },
       "v5_test": {
-        "n": 123,
-        "acc": 55.28,
-        "brier": 0.2389,
-        "logloss": 0.6698,
-        "hc_n": 30,
-        "hc_acc": 70.0,
-        "ece": 1.24
+        "n": 126,
+        "acc": 57.14,
+        "brier": 0.2336,
+        "logloss": 0.6591,
+        "hc_n": 20,
+        "hc_acc": 80.0,
+        "ece": 2.01
       },
       "market_bench": null
     },
     "DOTA2_PRO": {
       "league": "DOTA2_PRO",
-      "total_games": 740,
-      "usable_games": 592,
-      "train_n": 384,
-      "test_n": 208,
+      "total_games": 747,
+      "usable_games": 598,
+      "train_n": 388,
+      "test_n": 210,
       "mode": "platt",
-      "l2_reg": 0.5,
+      "l2_reg": 2.0,
       "weights": {
         "mode": "platt",
-        "side_intercept": -0.0044,
-        "glicko_slope": 1.1964,
+        "side_intercept": -0.0103,
+        "glicko_slope": 1.0902,
         "rank_w": 0.0,
         "opt_quant_w": 0.45
       },
       "v4_test": {
-        "n": 208,
-        "acc": 60.1,
-        "brier": 0.2326,
-        "logloss": 0.6568,
-        "hc_n": 47,
-        "hc_acc": 74.47,
-        "ece": 5.0
+        "n": 210,
+        "acc": 60.0,
+        "brier": 0.2294,
+        "logloss": 0.6499,
+        "hc_n": 56,
+        "hc_acc": 75.0,
+        "ece": 2.07
       },
       "v5_test": {
-        "n": 208,
-        "acc": 60.1,
-        "brier": 0.2325,
-        "logloss": 0.6565,
-        "hc_n": 56,
+        "n": 210,
+        "acc": 59.52,
+        "brier": 0.2292,
+        "logloss": 0.6493,
+        "hc_n": 63,
         "hc_acc": 71.43,
-        "ece": 5.3
+        "ece": 0.67
       }
     },
     "CS2": {
       "league": "CS2",
-      "total_games": 400,
-      "usable_games": 320,
-      "train_n": 208,
-      "test_n": 112,
-      "mode": "residual",
-      "l2_reg": 5.0,
-      "weights": {
-        "mode": "residual",
-        "side_intercept": 0.0,
-        "glicko_slope": 1.2103,
-        "rank_w": 0.6142,
-        "opt_quant_w": 0.45
-      },
-      "v4_test": {
-        "n": 112,
-        "acc": 59.82,
-        "brier": 0.2364,
-        "logloss": 0.6655,
-        "hc_n": 1,
-        "hc_acc": 100.0,
-        "ece": 7.61
-      },
-      "v5_test": {
-        "n": 112,
-        "acc": 65.18,
-        "brier": 0.2302,
-        "logloss": 0.6532,
-        "hc_n": 30,
-        "hc_acc": 60.0,
-        "ece": 6.21
-      }
-    },
-    "VALORANT": {
-      "league": "VALORANT",
       "total_games": 400,
       "usable_games": 320,
       "train_n": 208,
@@ -284,27 +250,61 @@
       "weights": {
         "mode": "platt",
         "side_intercept": 0.0,
-        "glicko_slope": 2.0921,
+        "glicko_slope": 2.0242,
         "rank_w": 0.0,
         "opt_quant_w": 0.45
       },
       "v4_test": {
         "n": 112,
         "acc": 62.5,
-        "brier": 0.2397,
-        "logloss": 0.6731,
-        "hc_n": 14,
-        "hc_acc": 71.43,
-        "ece": 10.92
+        "brier": 0.2345,
+        "logloss": 0.6617,
+        "hc_n": 1,
+        "hc_acc": 100.0,
+        "ece": 6.74
       },
       "v5_test": {
         "n": 112,
         "acc": 62.5,
-        "brier": 0.2429,
-        "logloss": 0.688,
-        "hc_n": 41,
-        "hc_acc": 65.85,
-        "ece": 10.29
+        "brier": 0.2277,
+        "logloss": 0.6471,
+        "hc_n": 34,
+        "hc_acc": 67.65,
+        "ece": 6.02
+      }
+    },
+    "VALORANT": {
+      "league": "VALORANT",
+      "total_games": 400,
+      "usable_games": 320,
+      "train_n": 208,
+      "test_n": 112,
+      "mode": "platt",
+      "l2_reg": 6.0,
+      "weights": {
+        "mode": "platt",
+        "side_intercept": 0.0,
+        "glicko_slope": 1.2535,
+        "rank_w": 0.0,
+        "opt_quant_w": 0.45
+      },
+      "v4_test": {
+        "n": 112,
+        "acc": 63.39,
+        "brier": 0.2388,
+        "logloss": 0.6714,
+        "hc_n": 12,
+        "hc_acc": 66.67,
+        "ece": 11.26
+      },
+      "v5_test": {
+        "n": 112,
+        "acc": 63.39,
+        "brier": 0.2382,
+        "logloss": 0.6711,
+        "hc_n": 21,
+        "hc_acc": 66.67,
+        "ece": 11.17
       }
     },
     "LOL": {
@@ -318,27 +318,27 @@
       "weights": {
         "mode": "platt",
         "side_intercept": 0.0,
-        "glicko_slope": 3.0256,
+        "glicko_slope": 3.0136,
         "rank_w": 0.0,
         "opt_quant_w": 0.45
       },
       "v4_test": {
         "n": 112,
         "acc": 69.64,
-        "brier": 0.2218,
-        "logloss": 0.6359,
+        "brier": 0.2217,
+        "logloss": 0.6357,
         "hc_n": 4,
         "hc_acc": 100.0,
-        "ece": 5.04
+        "ece": 5.76
       },
       "v5_test": {
         "n": 112,
         "acc": 69.64,
         "brier": 0.1949,
-        "logloss": 0.5729,
+        "logloss": 0.5728,
         "hc_n": 54,
         "hc_acc": 77.78,
-        "ece": 5.26
+        "ece": 5.28
       }
     },
     "DOTA2_BO3": {
@@ -347,32 +347,32 @@
       "usable_games": 320,
       "train_n": 208,
       "test_n": 112,
-      "mode": "residual",
-      "l2_reg": 1.5,
+      "mode": "platt",
+      "l2_reg": 0.5,
       "weights": {
-        "mode": "residual",
+        "mode": "platt",
         "side_intercept": 0.0,
-        "glicko_slope": 0.8206,
-        "rank_w": 1.0004,
+        "glicko_slope": 2.5717,
+        "rank_w": 0.0,
         "opt_quant_w": 0.45
       },
       "v4_test": {
         "n": 112,
-        "acc": 75.89,
-        "brier": 0.1896,
-        "logloss": 0.5663,
-        "hc_n": 30,
-        "hc_acc": 96.67,
-        "ece": 11.91
+        "acc": 73.21,
+        "brier": 0.1947,
+        "logloss": 0.5776,
+        "hc_n": 26,
+        "hc_acc": 96.15,
+        "ece": 12.24
       },
       "v5_test": {
         "n": 112,
-        "acc": 75.89,
-        "brier": 0.1813,
-        "logloss": 0.5437,
-        "hc_n": 61,
-        "hc_acc": 83.61,
-        "ece": 15.02
+        "acc": 73.21,
+        "brier": 0.1704,
+        "logloss": 0.5095,
+        "hc_n": 80,
+        "hc_acc": 80.0,
+        "ece": 8.8
       }
     }
   }
