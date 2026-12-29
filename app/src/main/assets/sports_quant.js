@@ -1230,6 +1230,76 @@
     };
   }
 
+  function computeLeagueLeakReport(picks, bankroll) {
+    const baseBr = Math.max(100, Number(bankroll) || 1000);
+    const byLg = {};
+    (Array.isArray(picks) ? picks : []).forEach(function (p) {
+      if (!p) return;
+      const lg = String(p.league || 'OTHER').toUpperCase();
+      if (!byLg[lg]) {
+        byLg[lg] = {
+          league: lg, wins: 0, losses: 0, open: 0,
+          staked: 0, netPnL: 0, clvSum: 0, clvN: 0,
+          brierSum: 0, mktBrierSum: 0, mktBrierN: 0
+        };
+      }
+      const b = byLg[lg];
+      if (p.marketProb && p.closingProb) {
+        b.clvSum += (p.closingProb - p.marketProb) * 100.0;
+        b.clvN++;
+      }
+      if (p.result === 'WIN' || p.result === 'LOSS') {
+        const y = p.result === 'WIN' ? 1 : 0;
+        if (y === 1) b.wins++; else b.losses++;
+        const odds = p.marketProb ? (1.0 / p.marketProb) : 1.91;
+        const st = Number(p.paperStake) || Math.max(10, Math.round(baseBr * 0.01));
+        b.staked += st;
+        b.netPnL += y === 1 ? st * (odds - 1.0) : -st;
+        if (typeof p.predProb === 'number') b.brierSum += Math.pow(p.predProb - y, 2);
+        if (p.marketProb) {
+          b.mktBrierSum += Math.pow(p.marketProb - y, 2);
+          b.mktBrierN++;
+        }
+      } else {
+        b.open++;
+      }
+    });
+
+    return Object.keys(byLg).map(function (lg) {
+      const b = byLg[lg];
+      const graded = b.wins + b.losses;
+      const winPct = graded ? (b.wins / graded) * 100.0 : 0;
+      const roiPct = b.staked > 0 ? (b.netPnL / b.staked) * 100.0 : 0;
+      const avgClvPct = b.clvN ? (b.clvSum / b.clvN) : null;
+      const modelBrier = graded ? (b.brierSum / graded) : null;
+      const mktBrier = b.mktBrierN ? (b.mktBrierSum / b.mktBrierN) : null;
+      let verdict = 'COLLECTING';
+      if (graded >= 10) {
+        if ((avgClvPct !== null && avgClvPct <= -1.0) || roiPct <= -8.0 || (mktBrier !== null && modelBrier > mktBrier + 0.02)) {
+          verdict = 'LEAK';
+        } else if (roiPct >= 0 && (avgClvPct === null || avgClvPct > 0 || (mktBrier !== null && modelBrier < mktBrier))) {
+          verdict = 'EDGE';
+        } else {
+          verdict = 'NEUTRAL';
+        }
+      }
+      return {
+        league: lg,
+        wins: b.wins,
+        losses: b.losses,
+        open: b.open,
+        graded: graded,
+        winPct: Math.round(winPct * 10) / 10,
+        roiPct: Math.round(roiPct * 10) / 10,
+        netPnL: Math.round(b.netPnL * 100) / 100,
+        avgClvPct: avgClvPct !== null ? (Math.round(avgClvPct * 10) / 10) : null,
+        modelBrier: modelBrier !== null ? (Math.round(modelBrier * 1000) / 1000) : null,
+        mktBrier: mktBrier !== null ? (Math.round(mktBrier * 1000) / 1000) : null,
+        verdict: verdict
+      };
+    }).sort(function (a, b) { return (b.graded - a.graded) || (b.open - a.open); });
+  }
+
   global.EdgeOSSportsQuant = {
     syncEspnStandings: syncEspnStandings,
     lookupTeamStanding: lookupTeamStanding,
@@ -1249,6 +1319,7 @@
     detectSteamMove: detectSteamMove,
     evaluateStarOutPropBump: evaluateStarOutPropBump,
     checkMultiBookArbFeasibility: checkMultiBookArbFeasibility,
+    computeLeagueLeakReport: computeLeagueLeakReport,
     powerDeVig2: powerDeVig2,
     powerDeVig3Way: powerDeVig3Way,
     parseEspnOdds: parseEspnOdds,

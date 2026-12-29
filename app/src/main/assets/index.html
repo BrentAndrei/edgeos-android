@@ -229,6 +229,15 @@
         </div>
       </div>
 
+      <!-- By-League Profit & CLV Leak Detector (v7.4) -->
+      <div id="leagueLeakCard" class="hidden card-surface rounded-2xl p-3.5 space-y-2 border border-white/10">
+        <div class="flex items-center justify-between gap-2">
+          <div class="text-xs font-black text-white">By-League Performance &amp; Leak Detector</div>
+          <span class="text-[10px] text-gray-400 font-bold">10+ graded = Verdict</span>
+        </div>
+        <div id="leagueLeakBody" class="space-y-1.5 text-[11px]"></div>
+      </div>
+
       <!-- Filter Picks -->
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-1.5">
@@ -2862,7 +2871,61 @@
         }
       }
 
-      async function syncAllRealFeeds() {
+      // Over-the-Air (OTA) Weekly Retrained ML Weights & Counter-Matrix Sync (v7.4)
+      function hydrateOtaMlWeights() {
+        try {
+          const cachedV5 = readStore('edgeos_ota_ml_v5', null);
+          if (cachedV5 && cachedV5.models && cachedV5.summary) {
+            const curTs = (window.EdgeOSTrainedV5 && window.EdgeOSTrainedV5.trainedAt) ? new Date(window.EdgeOSTrainedV5.trainedAt).getTime() : 0;
+            const otaTs = cachedV5.trainedAt ? new Date(cachedV5.trainedAt).getTime() : 0;
+            if (otaTs >= curTs) window.EdgeOSTrainedV5 = cachedV5;
+          }
+          const cachedV6 = readStore('edgeos_ota_v6_data', null);
+          if (cachedV6 && cachedV6.dotaCounters) {
+            const curTs6 = (window.EdgeOSV6Data && window.EdgeOSV6Data.generatedAt) ? new Date(window.EdgeOSV6Data.generatedAt).getTime() : 0;
+            const otaTs6 = cachedV6.generatedAt ? new Date(cachedV6.generatedAt).getTime() : 0;
+            if (otaTs6 >= curTs6) window.EdgeOSV6Data = cachedV6;
+          }
+        } catch (e) {}
+      }
+
+      async function syncOtaMlWeights(force) {
+        const key = 'OTA ML Brain';
+        const lastCheck = readStore('edgeos_ota_ml_last_check', 0);
+        const curV5 = window.EdgeOSTrainedV5;
+        if (!force && (Date.now() - lastCheck) < 6 * 3600000 && curV5 && curV5.summary) {
+          const dt = curV5.trainedAt ? String(curV5.trainedAt).slice(0, 10) : 'bundled';
+          state.feedHealth[key] = { ok: true, count: curV5.summary.totalGamesFetched || 0, msg: 'Live (' + dt + ' · ' + (curV5.summary.totalGamesFetched || 0) + ' games)' };
+          return { ok: true, cached: true };
+        }
+        try {
+          const base = 'https://raw.githubusercontent.com/BrentAndrei/edgeos-android/main/automation/';
+          const [v5, v6] = await Promise.all([
+            fetchWithTimeout(base + 'trained_weights_v5.json', 6000),
+            fetchWithTimeout(base + 'v6_quant_data.json', 6000)
+          ]);
+          if (v5 && v5.models && v5.summary) {
+            window.EdgeOSTrainedV5 = v5;
+            writeStore('edgeos_ota_ml_v5', v5);
+          }
+          if (v6 && v6.dotaCounters) {
+            window.EdgeOSV6Data = v6;
+            writeStore('edgeos_ota_v6_data', v6);
+          }
+          writeStore('edgeos_ota_ml_last_check', Date.now());
+          const latest = window.EdgeOSTrainedV5;
+          const dt = (latest && latest.trainedAt) ? String(latest.trainedAt).slice(0, 10) : 'bundled';
+          const n = (latest && latest.summary && latest.summary.totalGamesFetched) || 0;
+          state.feedHealth[key] = { ok: true, count: n, msg: 'OTA synced (' + dt + ' · ' + n + ' games)' };
+          return { ok: true, updated: true };
+        } catch (e) {
+          const dt = (curV5 && curV5.trainedAt) ? String(curV5.trainedAt).slice(0, 10) : 'bundled';
+          state.feedHealth[key] = { ok: true, count: (curV5 && curV5.summary && curV5.summary.totalGamesFetched) || 0, msg: 'Offline bundle (' + dt + ')' };
+          return { ok: false };
+        }
+      }
+
+      async function syncAllRealFeeds(forceOta) {
         state.loading = true;
         const icon = document.getElementById('refreshIcon');
         if (icon) icon.classList.add('animate-spin');
@@ -2902,7 +2965,7 @@
           nba, ncaab, wnba, ncaaw, nfl, ncaaf, nhl, mlb,
           epl, laliga, seriea, bundes, ligue1, ucl, uel, mls,
           ufc, atp, wta, rugby,
-          riotLol, polyAll, dotaLive, panda, eqSync, bo3Sync, stSync
+          riotLol, polyAll, dotaLive, panda, eqSync, otaSync, stSync
         ] = await Promise.all([
           fetchEspnMultiDay('NBA', 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard', 'NBA', 'basketball/nba', 'NBA', 5),
           fetchEspnMultiDay('NCAAB', 'https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard', 'NCAAB', 'basketball/mens-college-basketball', 'NCAAB', 3),
@@ -2929,7 +2992,7 @@
           fetchOpenDotaLive(),
           fetchPandaScore(),
           EQ ? EQ.syncOpenDotaProRatingsAndHeroes(baseLookupGlicko) : Promise.resolve(null),
-          EQ ? EQ.syncBo3Esports(baseLookupGlicko) : Promise.resolve(null),
+          syncOtaMlWeights(Boolean(forceOta)),
           SQ ? SQ.syncEspnStandings(false) : Promise.resolve(null)
         ]);
 
@@ -2945,14 +3008,6 @@
             ok: eqSync.ok,
             count: eqSync.trackedTeams,
             msg: eqSync.trackedTeams + ' teams · ' + eqSync.heroCount + ' heroes'
-          };
-        }
-        if (bo3Sync) {
-          const bo3Tot = bo3Sync.cs2.length + bo3Sync.valorant.length + bo3Sync.lol.length + bo3Sync.dota2.length;
-          state.feedHealth['BO3.gg Esports'] = {
-            ok: bo3Sync.ok,
-            count: bo3Tot,
-            msg: bo3Sync.cs2.length + ' CS2 · ' + bo3Sync.valorant.length + ' VAL · ' + bo3Sync.dota2.length + ' Dota · ' + bo3Sync.lol.length + ' LoL'
           };
         }
 
@@ -3010,7 +3065,7 @@
         const allSports = rawLiveSports.concat(unmatchedPolySports);
 
         const espnConnected = Object.keys(state.feedHealth).some(k => k.startsWith('ESPN ') && state.feedHealth[k].ok === true);
-        const esportsApiConnected = ['Riot LoL Esports', 'OpenDota Live', 'BO3.gg Esports', 'Polymarket Markets', 'PandaScore API'].some(k => state.feedHealth[k] && state.feedHealth[k].ok === true);
+        const esportsApiConnected = ['Riot LoL Esports', 'OpenDota Live', 'Polymarket Markets', 'PandaScore API'].some(k => state.feedHealth[k] && state.feedHealth[k].ok === true);
         state.liveConnected = espnConnected || esportsApiConnected;
 
         const finishedSet = new Set();
@@ -3066,11 +3121,9 @@
           }).catch(() => {});
         }
 
-        // Route LoL matches from Riot Official + BO3.gg + PandaScore + Polymarket
-        const bo3Lol = bo3Sync ? bo3Sync.lol : [];
+        // Route LoL matches from Riot Official + PandaScore + Polymarket
         const externalLol = dedupeMatches([].concat(
           riotLol,
-          bo3Lol,
           panda.filter(m => m.league === 'LOL').map(m => Object.assign({}, m, { category: 'lol', league: 'INTL' }))
         ));
         const unmatchedPolyLol = attachPolyOdds(externalLol, polyEsports.filter(m => m.league === 'LOL').map(m => Object.assign({}, m, { category: 'lol', league: 'INTL' })));
@@ -3081,10 +3134,8 @@
         });
 
         // All Other Esports (CS2, VALORANT, Dota 2, MLBB, R6, RL, COD, OW, HOK)
-        const bo3Other = bo3Sync ? [].concat(bo3Sync.cs2, bo3Sync.valorant, bo3Sync.dota2) : [];
         const otherEsportsBase = dedupeMatches([].concat(
           dotaLive,
-          bo3Other,
           panda.filter(m => m.league !== 'LOL')
         ));
         const unmatchedPolyEsp = attachPolyOdds(otherEsportsBase, polyEsports.filter(m => m.league !== 'LOL'));
@@ -3965,6 +4016,42 @@
           document.getElementById('kpiClv').textContent = 'CLV: ' + clvTxt + ' · 0.00u';
         }
 
+        // By-League Performance & CLV Leak Detector (v7.4)
+        const leakCard = document.getElementById('leagueLeakCard');
+        const leakBody = document.getElementById('leagueLeakBody');
+        if (leakCard && leakBody && SQ && typeof SQ.computeLeagueLeakReport === 'function') {
+          const rows = SQ.computeLeagueLeakReport(picks, state.bankroll);
+          if (!rows.length) {
+            leakCard.classList.add('hidden');
+          } else {
+            leakCard.classList.remove('hidden');
+            const cs = curSym();
+            leakBody.innerHTML = rows.map(r => {
+              const badge = r.verdict === 'EDGE'
+                ? '<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[9px] font-black">EDGE</span>'
+                : (r.verdict === 'LEAK'
+                  ? '<span class="px-1.5 py-0.5 rounded bg-rose-500/25 text-rose-300 border border-rose-500/40 text-[9px] font-black">LEAK · PAUSE</span>'
+                  : (r.verdict === 'NEUTRAL'
+                    ? '<span class="px-1.5 py-0.5 rounded bg-white/10 text-gray-300 text-[9px] font-bold">NEUTRAL</span>'
+                    : '<span class="px-1.5 py-0.5 rounded bg-amber-400/15 text-amber-300 text-[9px] font-bold">' + r.graded + '/10</span>'));
+              const roiCol = r.netPnL >= 0 ? 'text-emerald-300' : 'text-rose-300';
+              const clvStr = r.avgClvPct !== null ? (' · CLV ' + (r.avgClvPct >= 0 ? '+' : '') + r.avgClvPct.toFixed(1) + '%') : '';
+              return (
+                '<div class="flex items-center justify-between gap-2 py-1 border-b border-white/5 last:border-0">' +
+                  '<div class="flex items-center gap-1.5 min-w-0">' +
+                    '<span class="font-black text-white">' + esc(r.league) + '</span>' +
+                    '<span class="text-[10px] text-gray-400 font-mono-num">' + r.wins + 'W-' + r.losses + 'L' + (r.open ? (' (' + r.open + ' open)') : '') + '</span>' +
+                  '</div>' +
+                  '<div class="flex items-center gap-1.5 shrink-0 font-mono-num text-[10px]">' +
+                    '<span class="' + roiCol + ' font-bold">' + (r.netPnL >= 0 ? '+' : '-') + cs + Math.round(Math.abs(r.netPnL)) + ' (' + (r.roiPct >= 0 ? '+' : '') + r.roiPct.toFixed(1) + '%)' + clvStr + '</span>' +
+                    badge +
+                  '</div>' +
+                '</div>'
+              );
+            }).join('');
+          }
+        }
+
         // Filter buttons
         ['All', 'Open', 'Graded'].forEach(f => {
           const btn = document.getElementById('picksFilter' + f);
@@ -3980,7 +4067,7 @@
 
         const listEl = document.getElementById('picksList');
         if (!visible.length) {
-          listEl.innerHTML = '<div class="card-surface rounded-3xl p-6 text-center text-xs text-gray-400">No tracked paper tickets yet. Tap <strong>Track Pick</strong> on any Sports, LoL, or Esports match — EdgeOS v6.1 auto-snapshots Closing CLV &amp; auto-grades WIN/LOSS when final!</div>';
+          listEl.innerHTML = '<div class="card-surface rounded-3xl p-6 text-center text-xs text-gray-400">No tracked paper tickets yet. Tap <strong>Track Pick</strong> on any Sports, LoL, or Esports match — EdgeOS v7.4 auto-snapshots Closing CLV, auto-grades WIN/LOSS when final, and flags league leaks!</div>';
           return;
         }
 
@@ -5033,11 +5120,12 @@
         state.notifEnabled = true;
         writeStore('edgeos_notif_enabled', true);
       }
+      hydrateOtaMlWeights();
       syncNativeAlertConfig();
       updateInstallButtonUI();
       updateNotifUI();
       renderAll();
-      syncAllRealFeeds();
+      syncAllRealFeeds(false);
       resetRefreshInterval();
       document.addEventListener('visibilitychange', function() {
         if (!document.hidden && !state.loading) {

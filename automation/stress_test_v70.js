@@ -199,6 +199,18 @@ for (let t = 0; t < TRIALS; t++) {
   const wfShort = SQ.checkMultiBookArbFeasibility(arb.stakeA, arb.stakeB, [{ name: 'Book A', balance: arb.stakeA + 500 }, { name: 'Book B', balance: 0 }]);
   assert(wfOk.ready === true && wfShort.ready === false && wfShort.shortB > 0, 'Multi-book wallet feasibility must detect shortfall');
 
+  // 13. [v7.4] By-League Profit & CLV Leak Detector invariants
+  const leakPicks = [];
+  for (let k = 0; k < 12; k++) {
+    leakPicks.push({ league: 'NBA', result: k < 9 ? 'WIN' : 'LOSS', predProb: 0.62, marketProb: 0.50, closingProb: 0.54, paperStake: 100 });
+    leakPicks.push({ league: 'DOTA2', result: k < 3 ? 'WIN' : 'LOSS', predProb: 0.62, marketProb: 0.55, closingProb: 0.51, paperStake: 100 });
+  }
+  const lr = SQ.computeLeagueLeakReport(leakPicks, 10000);
+  const lrNba = lr.find(x => x.league === 'NBA');
+  const lrDota = lr.find(x => x.league === 'DOTA2');
+  assert(lrNba && lrNba.verdict === 'EDGE' && lrNba.avgClvPct > 0, 'Profitable +CLV league must classify EDGE');
+  assert(lrDota && lrDota.verdict === 'LEAK' && lrDota.avgClvPct < 0, 'Losing -CLV league must classify LEAK');
+
   passedTrials++;
 }
 

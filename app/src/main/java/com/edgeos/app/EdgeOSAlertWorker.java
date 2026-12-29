@@ -132,9 +132,6 @@ public class EdgeOSAlertWorker extends Worker {
                 checkEspnLeague(sp, lg[0], lg[1], allowConf, allowScore, allowEdge, allowStart, marketOdds);
             }
             seedOpenDotaTeams(dynamicElo);
-            checkBo3Esports(sp, 1, "CS2", dynamicElo, allowConf, allowScore);
-            checkBo3Esports(sp, 2, "VALORANT", dynamicElo, allowConf, allowScore);
-            checkBo3Esports(sp, 4, "DOTA2", dynamicElo, allowConf, allowScore);
             checkRiotLol(sp, dynamicElo, allowConf, allowScore);
             checkOpenDota(sp, dynamicElo, allowConf);
             checkPolymarketEsports(sp, dynamicElo, allowEdge);

@@ -22,20 +22,20 @@ jobs:
       - name: Build EdgeOS Debug APK
         run: gradle assembleDebug --no-daemon
       - name: Copy Named APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk EdgeOS-v7.3-SharpPH-debug.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk EdgeOS-v7.4-SharpPH-debug.apk
       - name: Upload EdgeOS APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: EdgeOS-v7.3-SharpPH-APK
-          path: EdgeOS-v7.3-SharpPH-debug.apk
-      - name: Attach APK to v7.3 GitHub Release
+          name: EdgeOS-v7.4-SharpPH-APK
+          path: EdgeOS-v7.4-SharpPH-debug.apk
+      - name: Attach APK to v7.4 GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v7.3 >/dev/null 2>&1; then
-            gh release upload v7.3 EdgeOS-v7.3-SharpPH-debug.apk --clobber
+          if gh release view v7.4 >/dev/null 2>&1; then
+            gh release upload v7.4 EdgeOS-v7.4-SharpPH-debug.apk --clobber
           else
-            gh release create v7.3 EdgeOS-v7.3-SharpPH-debug.apk \
-              --title "EdgeOS v7.3 — Full Data-Quality Cleanup (Zero Stale/Prop/TBD/Pub Clutter)" \
-              --notes "EdgeOS v7.3 — Removes non-H2H Polymarket derivative prop cards (Over/Under, Exact Score, Total Corners), filters out ESPN TBD vs TBD placeholders and off-season games >14 days out (Feb 2027 MLB / May 2027 WNBA), drops anonymous public ranked Dota 2 lobbies from Esports, tightens stale-game cutoff to 3h, and fixes all remaining hardcoded $ currency labels to PHP."
+            gh release create v7.4 EdgeOS-v7.4-SharpPH-debug.apk \
+              --title "EdgeOS v7.4 — OTA Auto-Updating ML Brain, By-League Leak Detector & Faster Clean Sync" \
+              --notes "EdgeOS v7.4 — Over-the-Air (OTA) auto-sync for weekly retrained ML weights & Dota 2 hero counter matrix (self-updates with zero APK reinstalls, bundled with Dec 28 retrained 3,989-game weights), By-League Profit & CLV Leak Detector in Picks tab (flags EDGE vs LEAK · PAUSE per league), removes dead Cloudflare-403 BO3.gg calls for faster sync, and consolidates duplicate GitHub alert workflows."
           fi
