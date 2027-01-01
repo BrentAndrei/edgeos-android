@@ -836,7 +836,7 @@
     const openExposurePct = (openExposure / br) * 100;
     const reasons = [];
     if (todayDrawdownPct >= stopPct) {
-      reasons.push('Daily stop-loss hit (-' + todayDrawdownPct.toFixed(1) + '% / -$' + Math.round(Math.abs(todayNet)) + ' ≥ ' + stopPct + '% cap)');
+      reasons.push('Daily stop-loss hit (-' + todayDrawdownPct.toFixed(1) + '% ≥ ' + stopPct + '% cap)');
     }
     if (consecutiveLosses >= maxStreak) {
       reasons.push(consecutiveLosses + ' consecutive losses (tilt cooldown)');
@@ -854,12 +854,233 @@
     };
   }
 
+  // ==========================================================================
+  // 5b. EDGEOS v8.0 — RIDGE SRS + FORM-10, MULTI-BOOK CONSENSUS, GRADE & MY ODDS
+  // ==========================================================================
+  function cleanTeamTokens(s) {
+    return String(s || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
+  function lookupTrainedTeamRating(league, teamName) {
+    const tr = global.EdgeOSTrainedV5 && global.EdgeOSTrainedV5.teamRatings;
+    if (!tr || !teamName) return null;
+    const lg = String(league || '').toUpperCase();
+    const isSoc = ['EPL', 'LALIGA', 'SERIEA', 'BUNDESLIGA', 'LIGUE1', 'UCL', 'UEL', 'MLS', 'SOCCER'].includes(lg);
+    const key = isSoc ? 'SOCCER' : lg;
+    const map = tr[key];
+    if (!map || typeof map !== 'object') return null;
+
+    const raw = normKey(teamName);
+    if (map[raw]) return Object.assign({ matchedName: raw }, map[raw]);
+
+    const cleaned = cleanTeamTokens(teamName);
+    if (map[cleaned]) return Object.assign({ matchedName: cleaned }, map[cleaned]);
+
+    const keys = Object.keys(map);
+    // Pass 1: substring match on cleaned tokens (min 4 chars)
+    if (cleaned.length >= 4) {
+      for (let i = 0; i < keys.length; i++) {
+        const kClean = cleanTeamTokens(keys[i]);
+        if (kClean === cleaned || kClean.indexOf(cleaned) !== -1 || cleaned.indexOf(kClean) !== -1) {
+          if (kClean.length >= 4) return Object.assign({ matchedName: keys[i] }, map[keys[i]]);
+        }
+      }
+    }
+    // Pass 2: last-word mascot / club match (e.g. "Lakers" -> "los angeles lakers")
+    const parts = cleaned.split(' ').filter(function (w) { return w.length >= 4 && w !== 'city' && w !== 'united' && w !== 'real' && w !== 'club' && w !== 'sporting'; });
+    const tail = parts.length ? parts[parts.length - 1] : '';
+    if (tail && tail.length >= 4) {
+      let hitKey = null;
+      let hitCount = 0;
+      for (let i = 0; i < keys.length; i++) {
+        const kParts = cleanTeamTokens(keys[i]).split(' ');
+        if (kParts.indexOf(tail) !== -1) {
+          hitKey = keys[i];
+          hitCount++;
+        }
+      }
+      if (hitCount === 1 && hitKey) {
+        return Object.assign({ matchedName: hitKey }, map[hitKey]);
+      }
+    }
+    return null;
+  }
+
+  function sharpBookWeight(bookName) {
+    const k = String(bookName || '').toLowerCase();
+    if (k.indexOf('pinnacle') !== -1) return 3.0;
+    if (k.indexOf('betfair') !== -1 || k.indexOf('matchbook') !== -1 || k.indexOf('lowvig') !== -1) return 2.5;
+    if (k.indexOf('polymarket') !== -1 || k.indexOf('circa') !== -1) return 2.0;
+    if (k.indexOf('draftkings') !== -1 || k.indexOf('fanduel') !== -1 || k.indexOf('betonline') !== -1 || k.indexOf('bookmaker') !== -1) return 1.3;
+    return 1.0;
+  }
+
+  function computeMultiBookConsensus(bookOdds, isSoccer) {
+    if (!Array.isArray(bookOdds) || !bookOdds.length) return null;
+    const rows = [];
+    for (let i = 0; i < bookOdds.length; i++) {
+      const b = bookOdds[i];
+      if (!b) continue;
+      const decA = Number(b.decA);
+      const decB = Number(b.decB);
+      const decD = Number(b.decDraw);
+      if (!isFinite(decA) || !isFinite(decB) || decA <= 1.01 || decB <= 1.01) continue;
+      const dv = (isSoccer && isFinite(decD) && decD > 1.01)
+        ? powerDeVig3Way(1 / decA, 1 / decD, 1 / decB)
+        : powerDeVig2(1 / decA, 1 / decB);
+      if (!dv || !isFinite(dv.a)) continue;
+      rows.push({
+        book: String(b.book || 'Book'),
+        w: sharpBookWeight(b.book),
+        a: dv.a,
+        b: dv.b !== undefined ? dv.b : clampProb(1 - dv.a),
+        draw: isFinite(dv.d) ? dv.d : 0,
+        vigPct: isFinite(dv.vig) ? dv.vig : 4.0
+      });
+    }
+    if (!rows.length) return null;
+
+    let wSum = 0, aSum = 0, bSum = 0, dSum = 0, vSum = 0;
+    let minA = 1, maxA = 0;
+    rows.forEach(function (r) {
+      wSum += r.w;
+      aSum += r.w * r.a;
+      bSum += r.w * r.b;
+      dSum += r.w * r.draw;
+      vSum += r.w * r.vigPct;
+      if (r.a < minA) minA = r.a;
+      if (r.a > maxA) maxA = r.a;
+    });
+    const a = clampProb(aSum / wSum);
+    const draw = isSoccer ? Math.max(0, Math.min(0.45, dSum / wSum)) : 0;
+    const b = isSoccer ? clampProb(Math.max(0.01, bSum / wSum)) : clampProb(1 - a);
+    const normSum = a + b + draw;
+    const aN = clampProb(a / normSum);
+    const bN = clampProb(b / normSum);
+    const dN = isSoccer ? Math.max(0, draw / normSum) : 0;
+    const disagreementPct = Math.round((maxA - minA) * 1000) / 10;
+    const booksList = rows.map(function (r) { return r.book; });
+
+    const vigVal = Math.round((vSum / wSum) * 100) / 100;
+    return {
+      a: aN,
+      b: bN,
+      d: dN,
+      draw: dN,
+      vig: vigVal,
+      vigPct: vigVal,
+      booksUsed: rows.length,
+      disagreementPct: disagreementPct,
+      anchorLabel: rows.length >= 2
+        ? ('Sharp Consensus (' + rows.length + ' books)')
+        : booksList[0]
+    };
+  }
+
+  function computeDataReliabilityGrade(m, ev, intel) {
+    let score = 30;
+    const reasons = [];
+    const hasOdds = Boolean(ev && ev.deVig && isFinite(ev.deVig.a));
+    const booksUsed = (ev && ev.deVig && ev.deVig.booksUsed) ? ev.deVig.booksUsed : ((m && Array.isArray(m.bookOdds)) ? m.bookOdds.length : (hasOdds ? 1 : 0));
+
+    if (hasOdds) {
+      score += 20;
+      if (booksUsed >= 2) {
+        score += 14;
+        reasons.push(booksUsed + '-book consensus');
+      } else {
+        reasons.push('1 live book');
+      }
+    } else {
+      reasons.push('No live odds');
+    }
+
+    const hasStandings = Boolean(ev && ev.hasStandings);
+    const hasSrs = Boolean(ev && ev.hasTrainedSrs);
+    const hasIntel = Boolean(intel && (intel.predictor || (intel.injuries && (intel.injuries.home || intel.injuries.away))));
+    const isEsports = Boolean(m && m.sport === 'ESPORTS');
+
+    if (isEsports) {
+      if (ev && (ev.hasLiveTelemetry || ev.hasProHistory || ev.isLive)) {
+        score += 22;
+        reasons.push(ev.hasLiveTelemetry ? 'Live telemetry' : 'Pro Elo history');
+      } else {
+        score += 8;
+        reasons.push('Base pro rating');
+      }
+    } else {
+      if (hasStandings && hasSrs) {
+        score += 24;
+        reasons.push('Standings + Ridge SRS');
+      } else if (hasStandings || hasSrs) {
+        score += 16;
+        reasons.push(hasSrs ? 'Ridge SRS' : 'Live standings');
+      } else {
+        reasons.push('Limited team stats');
+      }
+      if (hasIntel) {
+        score += 10;
+        reasons.push('ESPN Deep Intel');
+      }
+    }
+
+    if (hasOdds && ev && typeof ev.quantPA === 'number' && Math.abs(ev.quantPA - ev.deVig.a) >= 0.16) {
+      score -= 15;
+      reasons.push('Model/market gap');
+    }
+    if (ev && ev.deVig && ev.deVig.disagreementPct >= 6.0) {
+      score -= 8;
+      reasons.push('Books disagree');
+    }
+    if (ev && typeof ev.ciHalf === 'number' && ev.ciHalf >= 7.5) {
+      score -= 10;
+      reasons.push('High variance');
+    }
+
+    if (!hasOdds && score > 69) score = 69;
+    score = Math.max(10, Math.min(100, Math.round(score)));
+    const grade = score >= 85 ? 'A+' : (score >= 72 ? 'A' : (score >= 55 ? 'B' : 'C'));
+    return { score: score, grade: grade, reasons: reasons.slice(0, 3) };
+  }
+
+  function evaluateCustomBookOdds(modelProb, oddsInput, bankroll, maxBetPct) {
+    const p = Number(modelProb);
+    const dec = parseOddsToDecimal(oddsInput);
+    if (!isFinite(p) || p <= 0.01 || p >= 0.99 || !dec || !isFinite(dec) || dec <= 1.01 || dec > 100) {
+      return { valid: false, verdict: 'Enter Decimal (e.g. 1.85) or American (e.g. -115 / +130)' };
+    }
+    const impliedProb = 1.0 / dec;
+    const evPct = ((p * dec) - 1.0) * 100.0;
+    const edgePct = (p - impliedProb) * 100.0;
+    const minFairDec = 1.0 / p;
+    const ss = calcSafeStake(p, impliedProb, 3.0, bankroll || 1000, maxBetPct || 2.0, 0.125);
+    const isPlay = evPct >= 1.5 && ss.safeStake > 0;
+    const verdict = isPlay
+      ? '✅ +EV BET'
+      : (evPct >= -1.0 ? '⚖️ FAIR / TINY EDGE' : '❌ PASS (-EV)');
+    return {
+      valid: true,
+      decOdds: Math.round(dec * 100) / 100,
+      impliedProbPct: Math.round(impliedProb * 1000) / 10,
+      evPct: Math.round(evPct * 10) / 10,
+      edgePct: Math.round(edgePct * 10) / 10,
+      minFairDec: Math.round(minFairDec * 100) / 100,
+      safeStake: ss.safeStake,
+      safePct: ss.safePct,
+      isPlay: isPlay,
+      verdict: verdict
+    };
+  }
+
   function classifyBetTier(ev, m, intel) {
+    const rel = (ev && ev.reliability) ? ev.reliability : computeDataReliabilityGrade(m, ev, intel);
+
     if (m && m.arbInfo && m.arbInfo.isArb && m.arbInfo.roiPct > 0.05) {
       return {
         tier: 'ARB_SUREBET',
         score: 300 + m.arbInfo.roiPct * 10,
-        reason: 'Guaranteed Cross-Book Arb +' + m.arbInfo.roiPct.toFixed(2) + '% (' + m.arbInfo.bookA + ' + ' + m.arbInfo.bookB + ')'
+        reason: 'Guaranteed Cross-Book Arb +' + m.arbInfo.roiPct.toFixed(2) + '% (' + m.arbInfo.bookA + ' + ' + m.arbInfo.bookB + ')',
+        reliability: rel
       };
     }
 
@@ -867,7 +1088,18 @@
       return {
         tier: 'TRAP',
         score: -1,
-        reason: ev.outlierWarning || ev.trapWarning
+        reason: ev.outlierWarning || ev.trapWarning,
+        reliability: rel
+      };
+    }
+
+    // v8.0 Guard: never promote Grade-C low-data games into BEST / CLEAN_VALUE
+    if (rel && rel.grade === 'C') {
+      return {
+        tier: 'STANDARD',
+        score: ev.pickProb * 8,
+        reason: 'Low data reliability (Grade C) — watch only',
+        reliability: rel
       };
     }
 
@@ -876,12 +1108,14 @@
     const injOut = ev.injuryOutPick || 0;
     const steamAg = ev.steamAgainst || 0;
     const mktPickP = ev.marketPickProb || 0;
+    const gradeBonus = rel.grade === 'A+' ? 12 : (rel.grade === 'A' ? 6 : 0);
 
     if (ev.deVig && ev.evPct !== null && ev.evPct >= 2.0 && Math.abs((ev.quantPA ?? ev.finalPA) - ev.deVig.a) < 0.18 && steamAg <= 2.0 && injOut === 0) {
       return {
         tier: 'CLEAN_VALUE',
-        score: 120 + Math.min(25, ev.evPct * 2) + ev.pickProb * 25,
-        reason: 'Positive-EV Value · +' + ev.evPct.toFixed(1) + '% clean edge, 0 Out'
+        score: 120 + gradeBonus + Math.min(25, ev.evPct * 2) + ev.pickProb * 25,
+        reason: 'Positive-EV Value · +' + ev.evPct.toFixed(1) + '% clean edge, 0 Out (Grade ' + rel.grade + ')',
+        reliability: rel
       };
     }
 
@@ -889,20 +1123,22 @@
       const juiceNote = (ev.evPct !== null && ev.evPct < 0 && mktPickP >= 0.70) ? ' · -EV Juice (hedge/small only)' : '';
       return {
         tier: 'CONSENSUS_LOCK',
-        score: 80 + ev.pickProb * 40 + mktPickP * 40 - injOut * 4 - (ev.evPct < 0 ? 15 : 0),
-        reason: 'Consensus Favorite · Model + Market' + (intel && intel.predictor ? ' + BPI/FPI' : '') + ' agree' + juiceNote
+        score: 80 + gradeBonus + ev.pickProb * 40 + mktPickP * 40 - injOut * 4 - (ev.evPct < 0 ? 15 : 0),
+        reason: 'Consensus Favorite · Model + Market' + (intel && intel.predictor ? ' + BPI/FPI' : '') + ' agree (Grade ' + rel.grade + ')' + juiceNote,
+        reliability: rel
       };
     }
 
     return {
       tier: 'STANDARD',
-      score: ev.pickProb * 10,
-      reason: ''
+      score: ev.pickProb * 10 + gradeBonus * 0.25,
+      reason: '',
+      reliability: rel
     };
   }
 
   // ==========================================================================
-  // 6. EDGEOS v5.0 WALK-FORWARD TRAINED CALIBRATION & STAR INJURY IMPACT
+  // 6. EDGEOS v5.0–v8.0 WALK-FORWARD TRAINED CALIBRATION & STAR INJURY IMPACT
   // ==========================================================================
   function computeInjuryImpact(injObj) {
     if (!injObj) return 0;
@@ -915,7 +1151,7 @@
     return o * 1.0 + d * 0.55 + q * 0.2;
   }
 
-  function applyTrainedSportsCalibration(league, quantPA, isLive) {
+  function applyTrainedSportsCalibration(league, quantPA, isLive, formDiff) {
     const p = clampProb(quantPA);
     const tr = global.EdgeOSTrainedV5 && global.EdgeOSTrainedV5.models;
     if (!tr || isLive) return { prob: p, calibrated: false };
@@ -929,11 +1165,15 @@
     if (m.v5_test && m.v4_test && m.v5_test.brier > m.v4_test.brier) {
       return { prob: p, calibrated: false };
     }
-    const slope = (typeof w.platt_slope === 'number' && w.platt_slope > 0.25 && w.platt_slope < 2.2) ? w.platt_slope : 1.0;
-    const intercept = (typeof w.platt_intercept === 'number' && Math.abs(w.platt_intercept) < 0.7) ? w.platt_intercept : 0.0;
+    // v8.0 Fix: allow calibrated slopes down to 0.08 (previously 0.25 rejected valid low-slope Platt fits)
+    const slope = (typeof w.platt_slope === 'number' && w.platt_slope > 0.08 && w.platt_slope < 2.5) ? w.platt_slope : 1.0;
+    const intercept = (typeof w.platt_intercept === 'number' && Math.abs(w.platt_intercept) < 0.75) ? w.platt_intercept : 0.0;
     // Blend 65% trained Platt with 35% identity for rock-solid out-of-distribution stability
     const zIn = Math.log(p / (1 - p));
-    const zPlatt = intercept + slope * zIn;
+    let zPlatt = intercept + slope * zIn;
+    if (typeof formDiff === 'number' && isFinite(formDiff) && typeof w.form5_w === 'number' && Math.abs(w.form5_w) > 0.001) {
+      zPlatt += Math.max(-0.25, Math.min(0.25, w.form5_w * formDiff));
+    }
     const zOut = 0.65 * zPlatt + 0.35 * zIn;
     return {
       prob: clampProb(1 / (1 + Math.exp(-Math.max(-12, Math.min(12, zOut))))),
@@ -1331,6 +1571,10 @@
     evaluateTennisMatch: evaluateTennisMatch,
     evaluateUfcMatch: evaluateUfcMatch,
     evaluateCricketOrRugby: evaluateCricketOrRugby,
+    lookupTrainedTeamRating: lookupTrainedTeamRating,
+    computeMultiBookConsensus: computeMultiBookConsensus,
+    computeDataReliabilityGrade: computeDataReliabilityGrade,
+    evaluateCustomBookOdds: evaluateCustomBookOdds,
     assessTrapRisk: assessTrapRisk,
     classifyBetTier: classifyBetTier,
     getStats: function () {

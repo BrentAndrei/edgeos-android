@@ -188,6 +188,23 @@
       </button>
     </section>
 
+    <!-- Quick Search, Sort & Compact View Toolbar (v8.0 Phone QoL) -->
+    <section id="matchToolsBar" class="flex items-center gap-1.5">
+      <div class="relative flex-1 min-w-0">
+        <input id="matchSearchInput" type="search" autocomplete="off" placeholder="Search team or league..." class="w-full h-9 pl-3 pr-7 rounded-xl bg-white/[0.06] border border-white/10 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-emerald-400/50" />
+        <button id="clearSearchBtn" type="button" title="Clear search" class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white text-xs font-black px-1">&times;</button>
+      </div>
+      <select id="matchSortSelect" aria-label="Sort matches" class="h-9 px-2 rounded-xl bg-white/[0.06] border border-white/10 text-[11px] font-bold text-gray-200 focus:outline-none shrink-0">
+        <option value="TIME">Soonest</option>
+        <option value="EV">Top +EV</option>
+        <option value="PROB">Highest Win%</option>
+        <option value="ODDS">With Odds</option>
+      </select>
+      <button id="compactModeBtn" type="button" title="Toggle compact phone rows" class="m3-ripple h-9 px-2.5 rounded-xl bg-white/[0.06] border border-white/10 text-[11px] font-extrabold text-gray-200 shrink-0">
+        Compact
+      </button>
+    </section>
+
     <!-- League / Game Filter Chips (Sports & Esports Views) -->
     <section id="filterBar" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></section>
 
@@ -426,7 +443,7 @@
 
       <!-- Quant Engine Transparency -->
       <div class="card-surface rounded-2xl p-4 space-y-2 text-xs text-gray-300">
-        <h2 class="text-sm font-black text-white">EdgeOS v7.0 Sharp PH Quant &amp; Loss-Prevention Architecture</h2>
+        <h2 class="text-sm font-black text-white">EdgeOS v8.0 Sharp PH Quant &amp; Loss-Prevention Architecture</h2>
         <p><strong class="text-emerald-300">Top-Down Sharp &amp; Arb Shield:</strong> Power-method Pinnacle/sharp devig scanner vs. soft books, multi-book Cross-Book Arbitrage with wallet readiness check, Odds-History Steam Move sparklines, Live Hedge / Parlay Trap detector, uncertainty-adjusted &frac18;-Kelly (&le;2% cap), and daily stop-loss + tilt lock.</p>
         <p><strong class="text-cyan-300">Softer Markets &amp; Trained ML:</strong> Walk-forward ML trained on 3,951 real games (+ weekly auto-retrain), MLBB (MPL PH) counter-picks &amp; live Turtle/Lord engine, Bo3/Bo5 Map Handicaps (&minus;1.5/+1.5 &amp; O/U Maps), NBA Star-Out Prop Usage Booster, 2,216-pair Dota 2 counters, CS2/VAL Live MR12 Economy DP, and native Android background Arb/Sharp push alerts.</p>
       </div>
@@ -872,6 +889,13 @@
         manualMatches: readStore('edgeos_manual_matches', []),
         picks: readStore('edgeos_picks_v1', []),
         expandedIds: {},
+        searchQuery: '',
+        sortMode: readStore('edgeos_sort_mode_v8', 'TIME'),
+        compactMode: readStore('edgeos_compact_mode_v8', false),
+        favorites: readStore('edgeos_favorites_v8', {}),
+        myOddsOpen: {},
+        myOddsVals: {},
+        compactExpanded: {},
         feedHealth: {},
         lastSync: null,
         loading: false,
@@ -1756,6 +1780,9 @@
         let drawP = 0;
         let formulaLabel = '';
         let projMargin = null;
+        let hasStandings = false;
+        let hasTrainedSrs = false;
+        let formDiff10 = null;
         const notes = [];
 
         if (lg === 'TENNIS' && SQ) {
@@ -1782,10 +1809,17 @@
           };
           const cfg = sportCfg[lg] || sportCfg.NBA;
 
-          // Live Standings Net Rating & Pythagorean expectation (fallback to static priors only if unavailable)
+          // Live Standings Net Rating & Pythagorean expectation + v8.0 Opponent-Adjusted Ridge SRS & Last-10 Form
           const stKey = (lg === 'SOCCER' && m.subLeague) ? m.subLeague.toUpperCase().replace(/\s+/g, '') : lg;
           const stA = SQ ? SQ.lookupTeamStanding(stKey, m.teamA) : null;
           const stB = SQ ? SQ.lookupTeamStanding(stKey, m.teamB) : null;
+          hasStandings = Boolean(stA && stB && stA.gp >= 3 && stB.gp >= 3);
+          const srsA = (SQ && typeof SQ.lookupTrainedTeamRating === 'function') ? SQ.lookupTrainedTeamRating(lg, m.teamA) : null;
+          const srsB = (SQ && typeof SQ.lookupTrainedTeamRating === 'function') ? SQ.lookupTrainedTeamRating(lg, m.teamB) : null;
+          hasTrainedSrs = Boolean(srsA && srsB);
+          if (hasTrainedSrs) {
+            formDiff10 = (Number(srsA.form10) || 0.5) - (Number(srsB.form10) || 0.5);
+          }
 
           // Star-Player Weighted Injury, B2B/3-in-4 Fatigue, Weather & Altitude from Deep Event Intel
           let injOutA = 0, injOutB = 0, starOutA = 0, starOutB = 0, injDiff = 0;
@@ -1844,6 +1878,12 @@
               formDelta = SQ.parseSoccerForm(m.formA) - SQ.parseSoccerForm(m.formB);
               if (m.formA || m.formB) notes.push('Form');
             }
+            let srsRateAdj = 0;
+            if (hasTrainedSrs) {
+              const srsDiff = (Number(srsA.srs) || 0) - (Number(srsB.srs) || 0);
+              srsRateAdj = Math.max(-0.45, Math.min(0.45, srsDiff * (lg === 'NHL' ? 0.16 : 0.14) + (formDiff10 || 0) * 0.18));
+              notes.push('RidgeSRS+F10');
+            }
 
             let rateA, rateB;
             if (stA && stB && stA.avgPf > 0 && stB.avgPf > 0 && stA.gp >= 3 && stB.gp >= 3) {
@@ -1857,15 +1897,15 @@
               const clubDiff = (lg === 'SOCCER' && SQ) ? (SQ.lookupSoccerClubPrior(m.teamA) - SQ.lookupSoccerClubPrior(m.teamB)) : 0;
               if (clubDiff !== 0) notes.push('ClubTier');
               notes.push('LiveStandings');
-              rateA = Math.max(0.42, baseA + cfg.hfaRate * 0.5 + clubDiff * 0.25 + splitAdj + formDelta * 0.35 + (injDiff + restDiff) * 1.6 + altitudeAdj * 0.5 - (goalieDiff < 0 ? 0 : 0) + (lg === 'NHL' ? -(intel && intel.goalies && intel.goalies.away ? (intel.goalies.away.gsaa || 0) * 0.6 : 0) : 0));
-              rateB = Math.max(0.42, baseB - cfg.hfaRate * 0.5 - clubDiff * 0.25 - splitAdj - formDelta * 0.35 - (injDiff + restDiff) * 1.6 - altitudeAdj * 0.5 + (lg === 'NHL' ? -(intel && intel.goalies && intel.goalies.home ? (intel.goalies.home.gsaa || 0) * 0.6 : 0) : 0));
+              rateA = Math.max(0.42, baseA + cfg.hfaRate * 0.5 + srsRateAdj + clubDiff * 0.25 + splitAdj + formDelta * 0.35 + (injDiff + restDiff) * 1.6 + altitudeAdj * 0.5 + (lg === 'NHL' ? -(intel && intel.goalies && intel.goalies.away ? (intel.goalies.away.gsaa || 0) * 0.6 : 0) : 0));
+              rateB = Math.max(0.42, baseB - cfg.hfaRate * 0.5 - srsRateAdj - clubDiff * 0.25 - splitAdj - formDelta * 0.35 - (injDiff + restDiff) * 1.6 - altitudeAdj * 0.5 + (lg === 'NHL' ? -(intel && intel.goalies && intel.goalies.home ? (intel.goalies.home.gsaa || 0) * 0.6 : 0) : 0));
             } else {
               let strDiff = (recA.wp - recB.wp);
               if (splitA && splitB) strDiff = 0.7 * strDiff + 0.3 * (splitA.wp - splitB.wp);
               const clubDiff = (lg === 'SOCCER' && SQ) ? (SQ.lookupSoccerClubPrior(m.teamA) - SQ.lookupSoccerClubPrior(m.teamB)) : 0;
               if (clubDiff !== 0) notes.push('ClubTier');
-              rateA = Math.max(0.42, cfg.baseRate + cfg.hfaRate * 0.5 + clubDiff * 0.35 + strDiff * 0.65 + formDelta * 0.35 + (injDiff + restDiff) * 1.6 + goalieDiff * 0.45);
-              rateB = Math.max(0.42, cfg.baseRate - cfg.hfaRate * 0.5 - clubDiff * 0.35 - strDiff * 0.65 - formDelta * 0.35 - (injDiff + restDiff) * 1.6 - goalieDiff * 0.45);
+              rateA = Math.max(0.42, cfg.baseRate + cfg.hfaRate * 0.5 + srsRateAdj * 1.25 + clubDiff * 0.35 + strDiff * 0.65 + formDelta * 0.35 + (injDiff + restDiff) * 1.6 + goalieDiff * 0.45);
+              rateB = Math.max(0.42, cfg.baseRate - cfg.hfaRate * 0.5 - srsRateAdj * 1.25 - clubDiff * 0.35 - strDiff * 0.65 - formDelta * 0.35 - (injDiff + restDiff) * 1.6 - goalieDiff * 0.45);
             }
 
             // Live Soccer xG Pressure & Red-Card Adjustment
@@ -1910,6 +1950,15 @@
               const recWeight = Math.min(0.65, (recA.games + recB.games) / 40);
               preMargin = (recWeight * recMargin) + ((1 - recWeight) * eloMargin) + cfg.hfa;
             }
+            // v8.0 Blend Opponent-Adjusted Ridge SRS + Last-10 Exponential Recency Form
+            if (hasTrainedSrs) {
+              const srsDiff = (Number(srsA.srs) || 0) - (Number(srsB.srs) || 0);
+              const formMargin = Math.max(-3.5, Math.min(3.5, (formDiff10 || 0) * cfg.ptsScale * 0.12));
+              const wSrs = hasStandings ? 0.35 : 0.55;
+              const baseNoHfa = preMargin - cfg.hfa;
+              preMargin = ((1 - wSrs) * baseNoHfa + wSrs * srsDiff) + formMargin + cfg.hfa;
+              notes.push('RidgeSRS+F10');
+            }
             // Home/Road split bump
             const splitA = SQ ? SQ.parseSplitWinPct(m.recordsRawA, 'home') : null;
             const splitB = SQ ? SQ.parseSplitWinPct(m.recordsRawB, 'road') : null;
@@ -1944,12 +1993,12 @@
             formulaLabel = 'Stern Diffusion (prior ' + (preMargin >= 0 ? '+' : '') + preMargin.toFixed(1) + ', σ=' + cfg.sigma + ', ' + Math.round(rf * 100) + '% left' + (notes.length ? ' · ' + notes.join('+') : '') + ')';
           }
 
-          // EdgeOS v5.0 Walk-Forward Trained Calibration (Platt / Prior-Anchored Residual)
+          // EdgeOS v8.0 Walk-Forward Trained Calibration (fixed low-slope Platt + Form-10)
           if (SQ && typeof SQ.applyTrainedSportsCalibration === 'function' && !m.isLive) {
-            const cal = SQ.applyTrainedSportsCalibration(lg, quantPA, m.isLive);
+            const cal = SQ.applyTrainedSportsCalibration(lg, quantPA, m.isLive, formDiff10);
             if (cal && cal.calibrated) {
               quantPA = cal.prob;
-              formulaLabel += ' · ML-v5 Cal';
+              formulaLabel += ' · ML-v8 Cal';
             }
           }
 
@@ -1960,15 +2009,20 @@
           }
         }
 
-        // De-vigged market probability (3-way Power Method for Soccer when Draw odds present!)
+        // De-vigged market probability: v8.0 Sharp-Weighted Multi-Book Consensus when >=2 books available
         let deVig = null;
-        if (lg === 'SOCCER' && m.rawMarketA && m.rawMarketB && m.rawMarketDraw && SQ) {
-          deVig = SQ.powerDeVig3Way(m.rawMarketA, m.rawMarketDraw, m.rawMarketB);
-        } else if (m.rawMarketA && m.rawMarketB) {
-          deVig = powerDeVig(m.rawMarketA, m.rawMarketB);
+        if (SQ && typeof SQ.computeMultiBookConsensus === 'function' && Array.isArray(m.bookOdds) && m.bookOdds.length >= 2) {
+          deVig = SQ.computeMultiBookConsensus(m.bookOdds, lg === 'SOCCER');
+        }
+        if (!deVig) {
+          if (lg === 'SOCCER' && m.rawMarketA && m.rawMarketB && m.rawMarketDraw && SQ) {
+            deVig = SQ.powerDeVig3Way(m.rawMarketA, m.rawMarketDraw, m.rawMarketB);
+          } else if (m.rawMarketA && m.rawMarketB) {
+            deVig = powerDeVig(m.rawMarketA, m.rawMarketB);
+          }
         }
 
-        // Sharp Consensus Blend using v5.0 Walk-Forward Optimal League Blend Weight (wQ)
+        // Sharp Consensus Blend using v8.0 Walk-Forward Optimal League Blend Weight (wQ)
         let finalPA = quantPA;
         const wQ = (SQ && typeof SQ.getTrainedMarketBlend === 'function') ? SQ.getTrainedMarketBlend(lg) : 0.40;
         if (state.ensembleMode === 'sharp') {
@@ -2014,6 +2068,8 @@
           spreadTotal: spreadTotal,
           formulaLabel: formulaLabel,
           intel: intel,
+          hasStandings: hasStandings,
+          hasTrainedSrs: hasTrainedSrs,
           trapWarning: null,
           outlierWarning: null,
           betTier: 'STANDARD',
@@ -2045,10 +2101,14 @@
           evObj.kellyPct = evObj.safePct;
           evObj.stake = evObj.safeStake;
         }
+        if (typeof SQ.computeDataReliabilityGrade === 'function') {
+          evObj.reliability = SQ.computeDataReliabilityGrade(m, evObj, intel);
+        }
         const bt = SQ.classifyBetTier(evObj, m, intel);
         evObj.betTier = bt.tier;
         evObj.betScore = bt.score;
         evObj.betReason = bt.reason;
+        if (bt.reliability) evObj.reliability = bt.reliability;
         return evObj;
       }
 
@@ -2142,7 +2202,11 @@
         }
 
         let deVig = null;
-        if (m.rawMarketA && m.rawMarketB) deVig = powerDeVig(m.rawMarketA, m.rawMarketB);
+        if (SQ && typeof SQ.computeMultiBookConsensus === 'function' && Array.isArray(m.bookOdds) && m.bookOdds.length >= 2) {
+          deVig = SQ.computeMultiBookConsensus(m.bookOdds, false);
+        } else if (m.rawMarketA && m.rawMarketB) {
+          deVig = powerDeVig(m.rawMarketA, m.rawMarketB);
+        }
         let finalPA = modelPA;
         if (state.ensembleMode === 'sharp' && deVig) {
           finalPA = clampProb(invLogit(0.50 * logit(modelPA) + 0.50 * logit(deVig.a)));
@@ -2159,6 +2223,9 @@
           pickIsA: pickIsA, pickTeam: pickTeam, pickProb: clampProb(pickProb),
           marketPickProb: marketPickProb, evPct: kelly.evPct, kellyPct: kelly.kellyPct,
           stake: kelly.stake, ciHalf: ciHalf, formulaLabel: liveNote, draftInfo: draftInfo,
+          isLive: Boolean(m.isLive),
+          hasLiveTelemetry: Boolean(liveSt.mins > 0),
+          hasProHistory: Boolean(gA.dynamic || gB.dynamic || m.rankA || m.rankB),
           trapWarning: null, outlierWarning: null, betTier: 'STANDARD', betScore: 0, betReason: ''
         };
         return applyRiskShieldToEval(evObj, m, null);
@@ -2167,7 +2234,9 @@
       function evaluateEsportsMatch(m) {
         const sim = simulateEsportsSeries(m);
         let deVig = null;
-        if (m.rawMarketA && m.rawMarketB) {
+        if (SQ && typeof SQ.computeMultiBookConsensus === 'function' && Array.isArray(m.bookOdds) && m.bookOdds.length >= 2) {
+          deVig = SQ.computeMultiBookConsensus(m.bookOdds, false);
+        } else if (m.rawMarketA && m.rawMarketB) {
           deVig = powerDeVig(m.rawMarketA, m.rawMarketB);
         }
         let finalPA = sim.modelPA;
@@ -2195,6 +2264,9 @@
           ciHalf: sim.ciHalf,
           formulaLabel: sim.detail,
           draftInfo: sim.draftInfo || null,
+          isLive: Boolean(m.isLive),
+          hasLiveTelemetry: Boolean(m.isLive && (m.goldAdv !== undefined || m.liveGoldDiff !== undefined)),
+          hasProHistory: Boolean(m.rankA || m.rankB || (sim.detail && sim.detail.indexOf('Live Glicko') !== -1)),
           trapWarning: null, outlierWarning: null, betTier: 'STANDARD', betScore: 0, betReason: ''
         };
         return applyRiskShieldToEval(evObj, m, null);
@@ -3438,6 +3510,16 @@
             }
           }
         }
+        const toolsBar = document.getElementById('matchToolsBar');
+        if (toolsBar) toolsBar.classList.toggle('hidden', isPicks || isFeeds);
+        const sortSel = document.getElementById('matchSortSelect');
+        if (sortSel && sortSel.value !== state.sortMode) sortSel.value = state.sortMode;
+        const cmpBtn = document.getElementById('compactModeBtn');
+        if (cmpBtn) {
+          cmpBtn.textContent = state.compactMode ? 'Full View' : 'Compact';
+          cmpBtn.className = 'm3-ripple h-9 px-2.5 rounded-xl border text-[11px] font-extrabold shrink-0 ' +
+            (state.compactMode ? 'bg-cyan-500/20 border-cyan-400/45 text-cyan-200' : 'bg-white/[0.06] border-white/10 text-gray-200');
+        }
         document.getElementById('filterBar').classList.toggle('hidden', isPicks || isFeeds);
         document.getElementById('matchesView').classList.toggle('hidden', isPicks || isFeeds);
         document.getElementById('picksView').classList.toggle('hidden', !isPicks);
@@ -3495,9 +3577,10 @@
         const isSports = state.tab === 'sports';
         const isLol = state.tab === 'lol';
         const all = getActiveList(state.tab);
-        const counts = { BEST: 0, ALL: all.length, LIVE: 0 };
+        const counts = { BEST: 0, FAV: 0, ALL: all.length, LIVE: 0 };
         all.forEach(m => {
           if (m.isLive) counts.LIVE++;
+          if (state.favorites[m.id]) counts.FAV++;
           counts[m.league] = (counts[m.league] || 0) + 1;
           const ev = evalMatchForTab(m, isSports, isLol);
           if (ev && (ev.betTier === 'ARB_SUREBET' || ev.betTier === 'CONSENSUS_LOCK' || ev.betTier === 'CLEAN_VALUE')) counts.BEST++;
@@ -3507,16 +3590,16 @@
         if (isSports) {
           const core = ['NBA', 'NFL', 'NHL', 'MLB', 'SOCCER', 'UFC', 'TENNIS'];
           const allSportsOrder = ['NBA', 'NCAAB', 'WNBA', 'NCAAW', 'NFL', 'NCAAF', 'NHL', 'MLB', 'SOCCER', 'UFC', 'TENNIS', 'CRICKET', 'RUGBY', 'BASKETBALL'];
-          chips = ['BEST', 'ALL', 'LIVE'];
+          chips = ['BEST', 'FAV', 'ALL', 'LIVE'];
           allSportsOrder.forEach(lg => {
             if (core.includes(lg) || (counts[lg] || 0) >= 1) chips.push(lg);
           });
         } else if (isLol) {
-          chips = ['BEST', 'ALL', 'LIVE', 'LCK', 'LPL', 'LEC', 'LCS', 'INTL', 'TIER-2'];
+          chips = ['BEST', 'FAV', 'ALL', 'LIVE', 'LCK', 'LPL', 'LEC', 'LCS', 'INTL', 'TIER-2'];
         } else {
           const core = ['CS2', 'VALORANT', 'DOTA2', 'MLBB'];
           const extra = ['R6', 'RL', 'COD', 'OW', 'HOK'];
-          chips = ['BEST', 'ALL', 'LIVE'].concat(core);
+          chips = ['BEST', 'FAV', 'ALL', 'LIVE'].concat(core);
           extra.forEach(lg => {
             if ((counts[lg] || 0) >= 1) chips.push(lg);
           });
@@ -3529,12 +3612,30 @@
           const on = c === active;
           const cnt = counts[c] || 0;
           const isBest = c === 'BEST';
-          const textLbl = isBest ? ('&#9733; BEST BETS' + (cnt > 0 ? ' (' + cnt + ')' : '')) : (cnt > 0 ? (c + ' (' + cnt + ')') : c);
+          const isFav = c === 'FAV';
+          const textLbl = isBest
+            ? ('&#9733; BEST BETS' + (cnt > 0 ? ' (' + cnt + ')' : ''))
+            : (isFav
+              ? ('&#11088; Watchlist' + (cnt > 0 ? ' (' + cnt + ')' : ''))
+              : (cnt > 0 ? (c + ' (' + cnt + ')') : c));
           const cls = on
-            ? (isBest ? 'bg-amber-400 text-black font-black' : activeCls)
-            : (isBest ? 'bg-amber-400/15 text-amber-300 border border-amber-400/40 font-black hover:bg-amber-400/25' : 'bg-white/[0.06] text-gray-300 font-bold hover:bg-white/10');
+            ? (isBest ? 'bg-amber-400 text-black font-black' : (isFav ? 'bg-yellow-400 text-black font-black' : activeCls))
+            : (isBest ? 'bg-amber-400/15 text-amber-300 border border-amber-400/40 font-black hover:bg-amber-400/25' : (isFav ? 'bg-yellow-400/10 text-yellow-200 border border-yellow-400/30 font-bold hover:bg-yellow-400/20' : 'bg-white/[0.06] text-gray-300 font-bold hover:bg-white/10'));
           return '<button type="button" data-filter="' + c + '" class="m3-ripple shrink-0 px-3 py-1.5 rounded-full text-xs font-mono-num ' + cls + '">' + textLbl + '</button>';
         }).join('');
+      }
+
+      function renderMyOddsResultHtml(ev, rawVal) {
+        if (!SQ || typeof SQ.evaluateCustomBookOdds !== 'function') return '';
+        const v = String(rawVal || '').trim();
+        if (!v) return '<span class="text-gray-400">Type your bookmaker\'s odds for <strong>' + esc(ev.pickTeam) + '</strong> (e.g. 1.85 or -115)</span>';
+        const res = SQ.evaluateCustomBookOdds(ev.pickProb, v, state.bankroll, state.maxBetPct);
+        if (!res || !res.valid) {
+          return '<span class="text-amber-300">' + esc(res ? res.verdict : 'Invalid odds format') + '</span>';
+        }
+        const col = res.isPlay ? 'text-emerald-300' : (res.evPct >= -1.0 ? 'text-amber-300' : 'text-rose-300');
+        const stakeTxt = res.isPlay ? (' · Safe Bet <strong>' + curSym() + res.safeStake + '</strong> (' + res.safePct.toFixed(2) + '%)') : '';
+        return '<span class="font-mono-num font-black ' + col + '">' + esc(res.verdict) + ' (' + (res.evPct >= 0 ? '+' : '') + res.evPct.toFixed(1) + '% EV)' + stakeTxt + ' · Min Fair ' + fmtOdds(res.minFairDec) + '</span>';
       }
 
       function renderMatches() {
@@ -3543,29 +3644,60 @@
         const isLol = state.tab === 'lol';
         const all = getActiveList(state.tab);
         const filter = isSports ? state.sportsFilter : (isLol ? state.lolFilter : state.esportsFilter);
+        const q = String(state.searchQuery || '').trim().toLowerCase();
 
         const evaluated = all.map(m => ({ m: m, ev: evalMatchForTab(m, isSports, isLol) }));
         const filtered = evaluated.filter(pair => {
-          if (filter === 'BEST') return pair.ev.betTier === 'ARB_SUREBET' || pair.ev.betTier === 'CONSENSUS_LOCK' || pair.ev.betTier === 'CLEAN_VALUE';
-          if (filter === 'ALL') return true;
-          if (filter === 'LIVE') return pair.m.isLive;
-          return pair.m.league === filter;
+          if (filter === 'BEST' && !(pair.ev.betTier === 'ARB_SUREBET' || pair.ev.betTier === 'CONSENSUS_LOCK' || pair.ev.betTier === 'CLEAN_VALUE')) return false;
+          else if (filter === 'FAV' && !state.favorites[pair.m.id]) return false;
+          else if (filter === 'LIVE' && !pair.m.isLive) return false;
+          else if (filter !== 'BEST' && filter !== 'FAV' && filter !== 'ALL' && filter !== 'LIVE' && pair.m.league !== filter) return false;
+
+          if (state.sortMode === 'ODDS') {
+            const hasLiveBook = (Array.isArray(pair.m.bookOdds) && pair.m.bookOdds.length > 0) || (pair.m.rawMarketA > 0.01 && pair.m.rawMarketB > 0.01);
+            if (!hasLiveBook) return false;
+          }
+          if (q) {
+            const hay = (pair.m.teamA + ' ' + pair.m.teamB + ' ' + pair.m.league + ' ' + (pair.m.subLeague || '') + ' ' + (pair.m.source || '')).toLowerCase();
+            if (hay.indexOf(q) === -1) return false;
+          }
+          return true;
         });
-        if (filter === 'BEST') {
+
+        if (state.sortMode === 'EV' || state.sortMode === 'ODDS') {
+          filtered.sort((a, b) => {
+            const ea = (typeof a.ev.evPct === 'number' && isFinite(a.ev.evPct)) ? a.ev.evPct : -999;
+            const eb = (typeof b.ev.evPct === 'number' && isFinite(b.ev.evPct)) ? b.ev.evPct : -999;
+            return (eb - ea) || ((b.ev.pickProb || 0) - (a.ev.pickProb || 0));
+          });
+        } else if (state.sortMode === 'PROB') {
+          filtered.sort((a, b) => (b.ev.pickProb || 0) - (a.ev.pickProb || 0));
+        } else if (filter === 'BEST') {
           filtered.sort((a, b) => (b.ev.betScore || 0) - (a.ev.betScore || 0));
+        } else {
+          filtered.sort((a, b) => {
+            if (Boolean(a.m.isLive) !== Boolean(b.m.isLive)) return a.m.isLive ? -1 : 1;
+            const ta = a.m.startTime ? new Date(a.m.startTime).getTime() : 9e15;
+            const tb = b.m.startTime ? new Date(b.m.startTime).getTime() : 9e15;
+            return ta - tb;
+          });
         }
 
         if (!filtered.length) {
-          const emptyMsg = filter === 'BEST'
-            ? 'No games passed the strict <strong>Guaranteed Arb</strong>, <strong>Positive-EV Sharp Value</strong>, or <strong>Consensus Favorite</strong> filters right now. Check <strong>ALL</strong> to inspect every game.'
-            : ('No real ' + (isSports ? 'sports' : (isLol ? 'LoL' : 'esports')) + ' games matched right now (or external live feeds are temporarily unreachable). Tap <strong>Retry Live Feeds</strong>, check optional keys in <strong>Feeds</strong>, or tap <strong>+ Add Match</strong> to run the quant model on any live game.');
+          const emptyMsg = q
+            ? ('No matches matched search "<strong>' + esc(q) + '</strong>". Clear search or switch tabs.')
+            : (filter === 'FAV'
+              ? 'Your Watchlist is empty. Tap the <strong>&#9734;</strong> star on any match card to pin it here for fast tracking.'
+              : (filter === 'BEST'
+                ? 'No games passed the strict <strong>Guaranteed Arb</strong>, <strong>Positive-EV Sharp Value</strong>, or <strong>Consensus Favorite</strong> filters right now. Check <strong>ALL</strong> to inspect every game.'
+                : ('No real ' + (isSports ? 'sports' : (isLol ? 'LoL' : 'esports')) + ' games matched right now (or external live feeds are temporarily unreachable). Tap <strong>Retry Live Feeds</strong>, check optional keys in <strong>Feeds</strong>, or tap <strong>+ Add Match</strong> to run the quant model on any live game.')));
           container.innerHTML =
             '<div class="card-surface rounded-3xl p-6 text-center space-y-3">' +
               '<div class="w-12 h-12 mx-auto rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-amber-300">' +
                 '<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>' +
               '</div>' +
               '<div class="space-y-1">' +
-                '<h3 class="text-sm font-black text-white">' + (filter === 'BEST' ? 'No High-Confidence Best Bets Right Now' : 'No Fake Matches Shown') + '</h3>' +
+                '<h3 class="text-sm font-black text-white">' + (q ? 'No Search Results' : (filter === 'FAV' ? 'No Pinned Watchlist Games' : (filter === 'BEST' ? 'No High-Confidence Best Bets Right Now' : 'No Fake Matches Shown'))) + '</h3>' +
                 '<p class="text-xs text-gray-400 max-w-sm mx-auto">' + emptyMsg + '</p>' +
               '</div>' +
               '<div class="flex items-center justify-center gap-2 pt-1">' +
@@ -3590,9 +3722,20 @@
           const drawPct = Math.round((ev.drawP || 0) * 1000) / 10;
           const pickPctStr = (ev.pickProb * 100).toFixed(1) + '%';
           const isExpanded = Boolean(state.expandedIds[m.id]);
+          const isFav = Boolean(state.favorites[m.id]);
           const hasDraft = isLol || m.league === 'DOTA2' || m.league === 'MLBB' || m.league === 'VALORANT';
           const canDeepIntel = Boolean(isSports && m.eventId && m.sportPath && window.EdgeOSSportsQuant);
           const SQ = window.EdgeOSSportsQuant;
+
+          const rel = ev.reliability || { grade: 'B', score: 65, reasons: [] };
+          const gradeCls = rel.grade === 'A+'
+            ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/45'
+            : (rel.grade === 'A'
+              ? 'bg-cyan-500/20 text-cyan-300 border-cyan-400/40'
+              : (rel.grade === 'B'
+                ? 'bg-amber-400/15 text-amber-200 border-amber-400/35'
+                : 'bg-rose-500/15 text-rose-300 border-rose-500/35'));
+          const gradePillHtml = '<span title="Data Reliability: ' + esc((rel.reasons || []).join(' · ')) + '" class="px-1.5 py-0.5 rounded-md border text-[9px] font-black font-mono-num ' + gradeCls + '">' + esc(rel.grade) + '</span>';
 
           let edgeBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-white/10 text-gray-300">MODEL ONLY</span>';
           if (ev.betTier === 'ARB_SUREBET' && m.arbInfo) {
@@ -3651,7 +3794,7 @@
           const scoreDisplayB = isSports ? (m.scoreB || 0) : (m.bo === 1 && m.scoreB !== undefined ? m.scoreB : (m.seriesB || 0));
           const isTracked = state.picks.some(p => p.matchId === m.id && p.result === 'OPEN');
 
-          // Live Sportsbook Odds & Multi-Book Comparison (v7.5)
+          // Live Sportsbook Odds & Multi-Book Comparison (v7.5–v8.0)
           const rawBooks = Array.isArray(m.bookOdds) && m.bookOdds.length
             ? m.bookOdds.slice()
             : ((m.rawMarketA > 0.01 && m.rawMarketB > 0.01) ? [{
@@ -3670,6 +3813,35 @@
           const pickBookDec = ev.pickIsA ? liveDecA : liveDecB;
           const pickBookName = ev.pickIsA ? bestBookA : bestBookB;
           const pickFairDec = 1 / Math.max(0.02, Math.min(0.98, ev.pickProb || 0.5));
+
+          // v8.0 Compact 2-Line Phone Row (tap to expand into full quant card)
+          if (state.compactMode && !state.compactExpanded[m.id]) {
+            const cmpOdds = pickBookDec ? ('@ ' + fmtOdds(pickBookDec)) : ('Fair ' + fmtOdds(pickFairDec));
+            return (
+              '<article class="card-surface rounded-2xl px-3 py-2.5 space-y-1.5">' +
+                '<div class="flex items-center justify-between gap-2">' +
+                  '<button type="button" data-expand-compact="' + esc(m.id) + '" class="flex-1 min-w-0 text-left flex items-center gap-1.5">' +
+                    (m.isLive ? '<span class="w-1.5 h-1.5 rounded-full bg-rose-400 live-dot shrink-0"></span>' : '') +
+                    gradePillHtml +
+                    '<span class="text-[10px] font-bold text-gray-400 font-mono-num shrink-0">' + esc(m.league) + '</span>' +
+                    '<span class="text-xs font-black text-white truncate">' + esc(m.teamA) + ' vs ' + esc(m.teamB) + '</span>' +
+                  '</button>' +
+                  '<button type="button" data-toggle-fav="' + esc(m.id) + '" title="Pin to Watchlist" class="shrink-0 px-1.5 py-0.5 rounded-lg text-xs ' + (isFav ? 'text-yellow-300 bg-yellow-400/15' : 'text-gray-500 hover:text-yellow-200') + '">' + (isFav ? '&#9733;' : '&#9734;') + '</button>' +
+                '</div>' +
+                '<div class="flex items-center justify-between gap-2 text-[11px]">' +
+                  '<button type="button" data-expand-compact="' + esc(m.id) + '" class="flex-1 min-w-0 text-left flex items-center gap-1.5 truncate">' +
+                    '<span class="font-black ' + accentText + ' truncate">&#9733; ' + esc(ev.pickTeam) + ' (' + pickPctStr + ')</span>' +
+                    '<span class="font-mono-num text-cyan-200 shrink-0">' + cmpOdds + '</span>' +
+                    '<span class="text-[10px] text-gray-500 font-mono-num shrink-0">' + esc(formatLocalTime(m.startTime)) + '</span>' +
+                  '</button>' +
+                  '<div class="flex items-center gap-1 shrink-0">' +
+                    edgeBadge +
+                  '</div>' +
+                '</div>' +
+              '</article>'
+            );
+          }
+
           const oddsPillA = liveDecA
             ? '<span class="px-2 py-0.5 rounded-lg text-[11px] font-black font-mono-num ' + (ev.pickIsA ? 'bg-emerald-500/20 border border-emerald-400/45 text-emerald-200' : 'bg-white/5 border border-white/15 text-gray-200') + '">' + fmtOdds(liveDecA) + '</span>'
             : '<span class="px-1.5 py-0.5 rounded-lg text-[10px] font-bold font-mono-num bg-white/[0.04] border border-white/10 text-gray-400">Fair ' + fmtOdds(fairDecA) + '</span>';
@@ -3701,6 +3873,7 @@
                   (m.isLive
                     ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/35 font-black text-[10px]"><span class="w-1.5 h-1.5 rounded-full bg-rose-400 live-dot"></span>LIVE</span>'
                     : '') +
+                  gradePillHtml +
                   '<span class="px-2 py-0.5 rounded-full bg-white/10 text-gray-200 font-bold text-[10px] font-mono-num">' + esc(formatLocalTime(m.startTime)) + '</span>' +
                   '<span class="font-extrabold ' + accentText + '">' + esc(m.league) + '</span>' +
                   (m.subLeague && m.subLeague !== m.league
@@ -3708,7 +3881,11 @@
                     : '') +
                   '<span class="text-gray-500 truncate">' + esc(m.source) + '</span>' +
                 '</div>' +
-                '<span class="text-gray-400 font-mono-num shrink-0">' + esc(m.statusText) + '</span>' +
+                '<div class="flex items-center gap-1.5 shrink-0">' +
+                  '<span class="text-gray-400 font-mono-num">' + esc(m.statusText) + '</span>' +
+                  (state.compactMode ? '<button type="button" data-expand-compact="' + esc(m.id) + '" class="px-1.5 py-0.5 rounded-lg bg-white/10 text-[10px] font-bold text-gray-300">Collapse</button>' : '') +
+                  '<button type="button" data-toggle-fav="' + esc(m.id) + '" title="Pin to Watchlist" class="px-1.5 py-0.5 rounded-lg text-sm leading-none ' + (isFav ? 'text-yellow-300 bg-yellow-400/15' : 'text-gray-500 hover:text-yellow-200') + '">' + (isFav ? '&#9733;' : '&#9734;') + '</button>' +
+                '</div>' +
               '</div>' +
 
               // Scoreboard, Live Bet Odds & Exact Team Names
@@ -3838,6 +4015,12 @@
               // Action Row
               '<div class="flex items-center justify-between gap-2">' +
                 '<div class="flex items-center gap-1.5 flex-wrap">' +
+                  '<button type="button" data-toggle-myodds="' + esc(m.id) + '" class="m3-ripple text-[11px] font-extrabold ' + (state.myOddsOpen[m.id] ? 'bg-emerald-500 text-black' : 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/35') + ' px-2.5 py-1.5 rounded-xl">' +
+                    (state.myOddsOpen[m.id] ? 'Close Odds' : 'My Odds') +
+                  '</button>' +
+                  '<button type="button" data-copy-slip="' + esc(m.id) + '" class="m3-ripple text-[11px] font-bold text-cyan-200 hover:text-white px-2.5 py-1.5 rounded-xl bg-cyan-500/12 border border-cyan-400/30">' +
+                    'Copy Slip' +
+                  '</button>' +
                   '<button type="button" data-toggle-math="' + esc(m.id) + '" class="m3-ripple text-[11px] font-bold text-gray-300 hover:text-white px-2.5 py-1.5 rounded-xl bg-white/5">' +
                     (isExpanded ? 'Hide Math' : 'Quant Math') +
                   '</button>' +
@@ -3866,6 +4049,22 @@
                   '</button>' +
                 '</div>' +
               '</div>' +
+
+              // 1-Tap My App Odds Inline EV Checker (v8.0 Phone QoL)
+              (state.myOddsOpen[m.id] ? (
+                '<div class="rounded-2xl bg-black/80 border border-emerald-400/35 p-3 space-y-2 text-[11px]">' +
+                  '<div class="flex items-center justify-between gap-2">' +
+                    '<span class="font-black text-emerald-300">My App Odds Checker · ' + esc(ev.pickTeam) + ' (' + pickPctStr + ')</span>' +
+                    '<span class="text-[10px] font-mono-num text-gray-400">Min Fair ' + fmtOdds(pickFairDec) + '</span>' +
+                  '</div>' +
+                  '<div class="flex items-center gap-2">' +
+                    '<input type="text" inputmode="decimal" placeholder="Your app odds (e.g. ' + (pickBookDec ? pickBookDec.toFixed(2) : pickFairDec.toFixed(2)) + ' or -115)" value="' + esc(state.myOddsVals[m.id] !== undefined ? state.myOddsVals[m.id] : (pickBookDec ? pickBookDec.toFixed(2) : '')) + '" data-myodds-input="' + esc(m.id) + '" data-myodds-prob="' + ev.pickProb.toFixed(4) + '" data-myodds-team="' + esc(ev.pickTeam) + '" class="flex-1 bg-[#0B0F17] border border-white/15 rounded-xl px-2.5 py-1.5 text-xs text-white font-mono-num focus:outline-none focus:border-emerald-400/60" />' +
+                  '</div>' +
+                  '<div data-myodds-out="' + esc(m.id) + '" class="text-[11px]">' +
+                    renderMyOddsResultHtml(ev, state.myOddsVals[m.id] !== undefined ? state.myOddsVals[m.id] : (pickBookDec ? pickBookDec.toFixed(2) : '')) +
+                  '</div>' +
+                '</div>'
+              ) : '') +
 
               // Interactive CS2 / VALORANT Map-Pool Side-Bias & Live MR12 Round/Economy DP Panel
               (((m.league === 'CS2' || m.league === 'VALORANT') && state.mapOpen[m.id] && window.EdgeOSEsportsQuant) ? (function() {
@@ -4168,7 +4367,7 @@
 
         const listEl = document.getElementById('picksList');
         if (!visible.length) {
-          listEl.innerHTML = '<div class="card-surface rounded-3xl p-6 text-center text-xs text-gray-400">No tracked paper tickets yet. Tap <strong>Track Pick</strong> on any Sports, LoL, or Esports match — EdgeOS v7.4 auto-snapshots Closing CLV, auto-grades WIN/LOSS when final, and flags league leaks!</div>';
+          listEl.innerHTML = '<div class="card-surface rounded-3xl p-6 text-center text-xs text-gray-400">No tracked paper tickets yet. Tap <strong>Track Pick</strong> on any Sports, LoL, or Esports match — EdgeOS v8.0 auto-snapshots Closing CLV, auto-grades WIN/LOSS when final, and flags league leaks!</div>';
           return;
         }
 
@@ -4192,15 +4391,16 @@
               '<div class="flex items-center justify-between gap-2">' +
                 '<div>' +
                   '<div class="text-sm font-black text-white">' + esc(p.pickTeam) + ' TO WIN</div>' +
-                  '<div class="text-[10px] text-gray-400 font-mono-num">Paper Stake: ' + curSym() + (p.paperStake || 10) + (p.marketProb ? (' · Open Mkt: ' + (p.marketProb * 100).toFixed(1) + '%') : '') + (p.closingProb ? (' → Close: ' + (p.closingProb * 100).toFixed(1) + '%') : '') + '</div>' +
+                  '<div class="text-[10px] text-gray-400 font-mono-num">Stake: ' + curSym() + (p.paperStake || 10) + (p.marketProb ? (' · Open Mkt: ' + (p.marketProb * 100).toFixed(1) + '%') : '') + (p.closingProb ? (' → Close: ' + (p.closingProb * 100).toFixed(1) + '%') : '') + '</div>' +
                 '</div>' +
                 '<div class="text-xs font-mono-num text-emerald-300 font-bold shrink-0">' + (p.predProb * 100).toFixed(1) + '% model</div>' +
               '</div>' +
               (p.result === 'OPEN' ? (
                 '<div class="space-y-2 pt-1">' +
-                  '<div class="grid grid-cols-2 gap-2 text-[10px]">' +
-                    '<label class="block"><span class="text-gray-400">Open Market %</span><input type="number" min="1" max="99" step="0.5" placeholder="e.g. 52" value="' + (p.marketProb ? (p.marketProb * 100).toFixed(1) : '') + '" data-pick-open-mkt="' + esc(p.id) + '" class="mt-0.5 w-full bg-black border border-white/15 rounded-lg px-2 py-1 text-white font-mono-num" /></label>' +
-                    '<label class="block"><span class="text-gray-400">Closing Market % (CLV)</span><input type="number" min="1" max="99" step="0.5" placeholder="auto at kickoff" value="' + (p.closingProb ? (p.closingProb * 100).toFixed(1) : '') + '" data-pick-close-mkt="' + esc(p.id) + '" class="mt-0.5 w-full bg-black border border-white/15 rounded-lg px-2 py-1 text-white font-mono-num" /></label>' +
+                  '<div class="grid grid-cols-3 gap-1.5 text-[10px]">' +
+                    '<label class="block"><span class="text-gray-400">Stake (' + curSym() + ')</span><input type="number" min="1" step="10" value="' + (p.paperStake || 10) + '" data-pick-stake="' + esc(p.id) + '" class="mt-0.5 w-full bg-black border border-white/15 rounded-lg px-2 py-1 text-white font-mono-num" /></label>' +
+                    '<label class="block"><span class="text-gray-400">Open Mkt %</span><input type="number" min="1" max="99" step="0.5" placeholder="e.g. 52" value="' + (p.marketProb ? (p.marketProb * 100).toFixed(1) : '') + '" data-pick-open-mkt="' + esc(p.id) + '" class="mt-0.5 w-full bg-black border border-white/15 rounded-lg px-2 py-1 text-white font-mono-num" /></label>' +
+                    '<label class="block"><span class="text-gray-400">Close % (CLV)</span><input type="number" min="1" max="99" step="0.5" placeholder="auto" value="' + (p.closingProb ? (p.closingProb * 100).toFixed(1) : '') + '" data-pick-close-mkt="' + esc(p.id) + '" class="mt-0.5 w-full bg-black border border-white/15 rounded-lg px-2 py-1 text-white font-mono-num" /></label>' +
                   '</div>' +
                   '<button type="button" data-hedge-pick="' + esc(p.id) + '" class="m3-ripple w-full py-1.5 rounded-xl bg-cyan-500/15 border border-cyan-400/35 text-cyan-300 text-[11px] font-black">&#128737; Live Hedge / Lock Profit Calculator</button>' +
                   '<div class="grid grid-cols-2 gap-2">' +
@@ -4489,11 +4689,133 @@
         renderMatches();
       });
 
+      // v8.0 Quick Search, Sort & Compact Phone Mode listeners
+      const matchSearchEl = document.getElementById('matchSearchInput');
+      const clearSearchEl = document.getElementById('clearSearchBtn');
+      if (matchSearchEl) {
+        matchSearchEl.addEventListener('input', function(e) {
+          state.searchQuery = String(e.target.value || '');
+          if (clearSearchEl) clearSearchEl.classList.toggle('hidden', !state.searchQuery.trim());
+          renderMatches();
+        });
+      }
+      if (clearSearchEl) {
+        clearSearchEl.addEventListener('click', function() {
+          state.searchQuery = '';
+          if (matchSearchEl) matchSearchEl.value = '';
+          clearSearchEl.classList.add('hidden');
+          renderMatches();
+        });
+      }
+      const matchSortEl = document.getElementById('matchSortSelect');
+      if (matchSortEl) {
+        matchSortEl.addEventListener('change', function(e) {
+          state.sortMode = e.target.value || 'TIME';
+          writeStore('edgeos_sort_mode_v8', state.sortMode);
+          renderMatches();
+        });
+      }
+      const compactBtnEl = document.getElementById('compactModeBtn');
+      if (compactBtnEl) {
+        compactBtnEl.addEventListener('click', function() {
+          state.compactMode = !state.compactMode;
+          state.compactExpanded = {};
+          writeStore('edgeos_compact_mode_v8', state.compactMode);
+          showToast(state.compactMode ? 'Compact Phone View ON (tap any row to expand)' : 'Full Quant Card View ON');
+          renderAll();
+        });
+      }
+
+      function copyTextReliable(txt) {
+        try {
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(txt).catch(function() {});
+            return true;
+          }
+        } catch (e) {}
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = txt;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          return true;
+        } catch (e) { return false; }
+      }
+
+      document.getElementById('matchesView').addEventListener('input', function(e) {
+        const myInp = e.target.closest('[data-myodds-input]');
+        if (!myInp) return;
+        const id = myInp.getAttribute('data-myodds-input');
+        const prob = Number(myInp.getAttribute('data-myodds-prob')) || 0.5;
+        const team = myInp.getAttribute('data-myodds-team') || 'Pick';
+        state.myOddsVals[id] = myInp.value;
+        const outEl = (typeof CSS !== 'undefined' && typeof CSS.escape === 'function' && document.querySelector('[data-myodds-out="' + CSS.escape(id) + '"]')) ||
+          Array.from(document.querySelectorAll('[data-myodds-out]')).find(el => el.getAttribute('data-myodds-out') === id);
+        if (outEl) {
+          outEl.innerHTML = renderMyOddsResultHtml({ pickProb: prob, pickTeam: team }, myInp.value);
+        }
+      });
+
       document.getElementById('matchesView').addEventListener('click', function(e) {
         const syncBtn = e.target.closest('[data-action="sync"]');
         if (syncBtn) { syncAllRealFeeds(); return; }
         const addBtn = e.target.closest('[data-action="open-add"]');
         if (addBtn) { openAddModal(); return; }
+
+        const favBtn = e.target.closest('[data-toggle-fav]');
+        if (favBtn) {
+          const id = favBtn.getAttribute('data-toggle-fav');
+          if (state.favorites[id]) delete state.favorites[id];
+          else state.favorites[id] = Date.now();
+          writeStore('edgeos_favorites_v8', state.favorites);
+          showToast(state.favorites[id] ? 'Pinned to Watchlist ⭐' : 'Removed from Watchlist');
+          renderFilterBar();
+          renderMatches();
+          return;
+        }
+
+        const expCmpBtn = e.target.closest('[data-expand-compact]');
+        if (expCmpBtn) {
+          const id = expCmpBtn.getAttribute('data-expand-compact');
+          state.compactExpanded[id] = !state.compactExpanded[id];
+          renderMatches();
+          return;
+        }
+
+        const myOddsBtn = e.target.closest('[data-toggle-myodds]');
+        if (myOddsBtn) {
+          const id = myOddsBtn.getAttribute('data-toggle-myodds');
+          state.myOddsOpen[id] = !state.myOddsOpen[id];
+          renderMatches();
+          return;
+        }
+
+        const copyBtn = e.target.closest('[data-copy-slip]');
+        if (copyBtn) {
+          const id = copyBtn.getAttribute('data-copy-slip');
+          const isSports = state.tab === 'sports';
+          const isLol = state.tab === 'lol';
+          const m = getActiveList(state.tab).find(x => x.id === id);
+          if (!m) return;
+          const ev = evalMatchForTab(m, isSports, isLol);
+          const pickFairDec = 1 / Math.max(0.02, Math.min(0.98, ev.pickProb || 0.5));
+          const bookDec = ev.marketPickProb ? (1 / ev.marketPickProb) : null;
+          const gradeStr = ev.reliability ? (' · Grade ' + ev.reliability.grade) : '';
+          const evStr = (ev.evPct !== null && ev.evPct !== undefined) ? (' · EV ' + (ev.evPct >= 0 ? '+' : '') + ev.evPct.toFixed(1) + '%') : '';
+          const stakeStr = (ev.safeStake && ev.safeStake > 0) ? (' · Safe Bet ' + curSym() + ev.safeStake) : ' · Watch/Pass';
+          const slip =
+            '[EdgeOS v8.0] ' + m.league + ': ' + m.teamA + ' vs ' + m.teamB + '\n' +
+            'Pick: ' + ev.pickTeam + ' (' + (ev.pickProb * 100).toFixed(1) + '%' + gradeStr + ')\n' +
+            (bookDec ? ('Market: ' + fmtOdds(bookDec) + ' · Min Fair: ' + fmtOdds(pickFairDec)) : ('Min Fair Odds: ' + fmtOdds(pickFairDec))) +
+            evStr + stakeStr;
+          copyTextReliable(slip);
+          showToast('Bet slip copied! 📋');
+          return;
+        }
 
         const mathBtn = e.target.closest('[data-toggle-math]');
         if (mathBtn) {
@@ -4750,6 +5072,19 @@
       });
 
       document.getElementById('picksList').addEventListener('change', function(e) {
+        const stakeInp = e.target.closest('[data-pick-stake]');
+        if (stakeInp) {
+          const pid = stakeInp.getAttribute('data-pick-stake');
+          const p = state.picks.find(x => x.id === pid);
+          const v = Math.max(1, Math.round(Number(stakeInp.value) || 0));
+          if (p && v >= 1) {
+            p.paperStake = v;
+            writeStore('edgeos_picks_v1', state.picks);
+            showToast('Stake updated to ' + curSym() + v);
+            renderAll();
+          }
+          return;
+        }
         const openInp = e.target.closest('[data-pick-open-mkt]');
         if (openInp) {
           const pid = openInp.getAttribute('data-pick-open-mkt');

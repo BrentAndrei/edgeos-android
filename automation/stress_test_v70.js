@@ -211,6 +211,43 @@ for (let t = 0; t < TRIALS; t++) {
   assert(lrNba && lrNba.verdict === 'EDGE' && lrNba.avgClvPct > 0, 'Profitable +CLV league must classify EDGE');
   assert(lrDota && lrDota.verdict === 'LEAK' && lrDota.avgClvPct < 0, 'Losing -CLV league must classify LEAK');
 
+  // 14. [v8.0] Ridge SRS + Form-10, Multi-Book Consensus, Reliability Grade, My App Odds Checker
+  const srsBos = SQ.lookupTrainedTeamRating('NBA', 'Boston Celtics');
+  const srsFuzzy = SQ.lookupTrainedTeamRating('NBA', 'Celtics');
+  assert(srsBos && srsFuzzy && typeof srsBos.srs === 'number' && typeof srsBos.form10 === 'number' && srsBos.srs === srsFuzzy.srs, 'Ridge SRS exact + mascot fuzzy lookup must return identical ratings');
+
+  const mbc = SQ.computeMultiBookConsensus([
+    { book: 'Pinnacle', decA: 1.72, decB: 2.22 },
+    { book: 'DraftKings', decA: 1.75, decB: 2.15 },
+    { book: 'Polymarket', decA: 1.74, decB: 2.18 }
+  ], false);
+  assert(mbc && mbc.booksUsed === 3 && Math.abs(mbc.a + mbc.b - 1.0) < 0.002 && isFinite(mbc.vig) && mbc.disagreementPct >= 0, 'Multi-book consensus must normalize to 1.0 with valid vig');
+
+  const mbcSoc = SQ.computeMultiBookConsensus([
+    { book: 'Pinnacle', decA: 1.95, decDraw: 3.60, decB: 4.10 },
+    { book: 'DraftKings', decA: 1.98, decDraw: 3.55, decB: 4.00 }
+  ], true);
+  assert(mbcSoc && mbcSoc.d > 0.15 && Math.abs(mbcSoc.a + mbcSoc.d + mbcSoc.b - 1.0) < 0.005, '3-way soccer consensus must preserve draw probability and sum to 1.0');
+
+  const relHigh = SQ.computeDataReliabilityGrade(
+    { sport: 'SPORTS', bookOdds: [{ book: 'Pinnacle', decA: 1.8, decB: 2.1 }, { book: 'DraftKings', decA: 1.82, decB: 2.08 }] },
+    { deVig: mbc, hasStandings: true, hasTrainedSrs: true, quantPA: mbc.a + 0.02, ciHalf: 4.0 },
+    { predictor: { homeProb: 0.58 } }
+  );
+  const relLow = SQ.computeDataReliabilityGrade(
+    { sport: 'SPORTS', bookOdds: [] },
+    { deVig: null, hasStandings: false, hasTrainedSrs: false, quantPA: 0.72, ciHalf: 11.0 },
+    null
+  );
+  assert(relHigh.grade === 'A+' && relLow.grade === 'C', 'High-data match must grade A+ and bare match must grade C');
+  const tierLow = SQ.classifyBetTier({ deVig: mbc, evPct: 5.0, quantPA: mbc.a + 0.05, finalPA: mbc.a + 0.05, pickIsA: true, pickProb: 0.65, marketPickProb: 0.58, reliability: relLow }, { sport: 'SPORTS' }, null);
+  assert(tierLow.tier === 'STANDARD', 'Grade C low-data match must NEVER be promoted to CLEAN_VALUE/BEST');
+
+  const myGood = SQ.evaluateCustomBookOdds(0.62, '1.85', br, maxPct);
+  const myBad = SQ.evaluateCustomBookOdds(0.50, '1.75', br, maxPct);
+  assert(myGood.valid && myGood.isPlay === true && myGood.evPct > 10 && myGood.safeStake > 0, 'Good custom odds must report +EV BET with positive safe stake');
+  assert(myBad.valid && myBad.isPlay === false && myBad.evPct < -5, 'Bad custom odds must report PASS (-EV)');
+
   passedTrials++;
 }
 
@@ -235,7 +272,7 @@ function simulateSeasons(mode) {
         const decOdds = isParlay ? 6.8 : 1.333;
         if (rand() < winP) br += stake * (decOdds - 1); else br -= stake;
       } else if (mode === 'SHARP_DEVIG_SHIELD') {
-        // v7.0 Top-Down Pinnacle Devig + Shield: only takes +2.0% to +4.5% verified sharp mispricings, 1/8-Kelly <=2% + stop-loss/tilt lock
+        // v8.0 Top-Down Pinnacle Devig + Shield: only takes +2.0% to +4.5% verified sharp mispricings, 1/8-Kelly <=2% + stop-loss/tilt lock
         if (dayLoss >= START_BR * 0.05 || consecLosses >= 3) { shieldLocks++; continue; }
         const softP = randRange(0.40, 0.62);
         const sharpFairP = Math.min(0.66, softP * randRange(1.020, 1.045)); // +2.0% to +4.5% EV over soft line
@@ -277,14 +314,14 @@ const simCasual = simulateSeasons('CASUAL');
 const simSharp = simulateSeasons('SHARP_DEVIG_SHIELD');
 const simArb = simulateSeasons('CROSS_BOOK_ARB');
 
-console.log('\n================ EDGEOS v7.0 100-TRIAL VERIFICATION REPORT ================');
-console.log(`Suite A — Randomized Module Invariant Tests : ${passedTrials}/${TRIALS} PASSED (1,200 assertions across 12 modules)`);
+console.log('\n================ EDGEOS v8.0 100-TRIAL VERIFICATION REPORT ================');
+console.log(`Suite A — Randomized Module Invariant Tests : ${passedTrials}/${TRIALS} PASSED (1,400+ assertions across 14 modules)`);
 console.log(`Suite B — 100 Seasons x 200 Bets (Start PHP 10,000):`);
 console.log('  1) Unprotected Casual (-300 Favs + Parlays, 5% flat)        :', simCasual);
-console.log('  2) EdgeOS v7.0 Sharp Devig + Shield (1/8-Kelly <=2% + Locks):', simSharp);
-console.log('  3) EdgeOS v7.0 Cross-Book Arb (w/ 4% slippage risk)         :', simArb);
+console.log('  2) EdgeOS v8.0 Sharp Devig + Shield (1/8-Kelly <=2% + Locks):', simSharp);
+console.log('  3) EdgeOS v8.0 Cross-Book Arb (w/ 4% slippage risk)         :', simArb);
 console.log(`Suite C — Real Historical Out-of-Sample Benchmark:`);
-console.log(`  Real Games: ${TV5.summary.totalGamesFetched} | Strict Holdout: ${TV5.summary.totalHoldoutTested} | Brier: ${TV5.summary.v4AvgBrier} -> ${TV5.summary.v5AvgBrier} (+${TV5.summary.brierGainPct}%) | Dota Counters: ${V6.dotaCounterCount} | MLBB Counters: ${EQ.getStats().mlbbCounterPairs}`);
+console.log(`  Real Games: ${TV5.summary.totalGamesFetched} | Strict Holdout: ${TV5.summary.totalHoldoutTested} | Brier: ${TV5.summary.v4AvgBrier} -> ${TV5.summary.v5AvgBrier} (+${TV5.summary.brierGainPct}%) | SRS Teams: ${TV5.summary.srsTeamCount} | Dota Counters: ${V6.dotaCounterCount} | MLBB Counters: ${EQ.getStats().mlbbCounterPairs}`);
 
 // ==================== SUITE D: FULL DOM RENDER & MODAL SMOKE TEST ====================
 (function runDomSmokeTest() {
@@ -306,6 +343,7 @@ console.log(`  Real Games: ${TV5.summary.totalGamesFetched} | Strict Holdout: ${
       querySelectorAll: () => [], querySelector: () => null,
       appendChild: () => {}, removeChild: () => {},
       click: () => (ls.click || []).forEach(fn => fn({ target: els[id], preventDefault() {} })),
+      dispatch: (ev, val) => { if (val !== undefined) els[id].value = val; (ls[ev] || []).forEach(fn => fn({ target: els[id], preventDefault() {} })); },
       reset: () => {}
     };
   }
@@ -324,7 +362,7 @@ console.log(`  Real Games: ${TV5.summary.totalGamesFetched} | Strict Holdout: ${
     matchMedia: () => ({ matches: false }),
     fetch: () => Promise.reject(new Error('offline-smoke')),
     localStorage: { getItem: k => (k in dStore ? dStore[k] : null), setItem: (k, v) => { dStore[k] = String(v); }, removeItem: k => { delete dStore[k]; } },
-    document: { hidden: false, body: mkEl('body', 'BODY'), getElementById: id => els[id] || (els[id] = mkEl(id)), createElement: tag => mkEl('tmp_' + tag, tag), addEventListener: () => {} },
+    document: { hidden: false, body: mkEl('body', 'BODY'), getElementById: id => els[id] || (els[id] = mkEl(id)), querySelector: () => null, querySelectorAll: () => [], createElement: tag => mkEl('tmp_' + tag, tag), addEventListener: () => {} },
     addEventListener: () => {}
   };
   domBox.window = domBox; domBox.globalThis = domBox;
@@ -334,6 +372,12 @@ console.log(`  Real Games: ${TV5.summary.totalGamesFetched} | Strict Holdout: ${
   }
   scripts.forEach((s, idx) => vm.runInContext(s[1], domBox, { filename: `dom-smoke#script-${idx + 1}` }));
   ['navSports', 'navLol', 'navEsports', 'navPicks', 'navFeeds'].forEach(id => els[id].click());
+  els.navSports.click();
+  els.compactModeBtn.click();
+  els.matchSortSelect.dispatch('change', 'EV');
+  els.matchSearchInput.dispatch('input', 'celtics');
+  els.clearSearchBtn.click();
+  els.compactModeBtn.click();
   els.openHedgeCalcBtn.click();
   ['hedgeModeLiveBtn', 'hedgeModeArbBtn', 'hedgeModeParlayBtn', 'hedgeModeToolsBtn'].forEach(id => els[id].click());
   assert(els.hedgeLiveOut.innerHTML.length > 50, 'Live Hedge calculator must render');
@@ -341,6 +385,6 @@ console.log(`  Real Games: ${TV5.summary.totalGamesFetched} | Strict Holdout: ${
   assert(els.hedgeParlayOut.innerHTML.length > 50, 'Parlay Trap calculator must render');
   assert(els.propToolOut.innerHTML.length > 50, 'Star-Out Prop Booster must render');
   assert(els.mlbbToolOut.innerHTML.length > 50, 'MLBB Live Objective calculator must render');
-  console.log('Suite D — Full DOM Render & 4-Tab Toolkit Smoke Test : PASSED (zero ReferenceErrors across all 5 views & 4 calculators)');
+  console.log('Suite D — Full DOM Render & v8.0 QoL + 4-Tab Toolkit Smoke Test : PASSED (zero ReferenceErrors across all 5 views, Search/Sort/Compact, & 4 calculators)');
 })();
 console.log('===========================================================================');

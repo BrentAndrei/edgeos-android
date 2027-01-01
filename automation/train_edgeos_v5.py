@@ -685,10 +685,64 @@ def train_esports_glicko(matches: list, game_code: str, has_side_bias: bool = Fa
     }
 
 
+def compute_ridge_srs_and_form10(games: list, hfa: float, margin_cap: float, reg_lambda: float = 4.0):
+    """Compute Opponent-Adjusted Ridge Simple Rating System (SRS) + Last-10 Exponential Recency Form."""
+    if not games:
+        return {}
+    adj = {}
+    recent = {}
+    for g in games:
+        h, a = g["home"], g["away"]
+        raw_m = clamp(float(g["score_h"] - g["score_a"]), -margin_cap, margin_cap)
+        adj_m = raw_m - hfa
+        adj.setdefault(h, []).append((a, adj_m))
+        adj.setdefault(a, []).append((h, -adj_m))
+        win_h = 1.0 if g["score_h"] > g["score_a"] else (0.5 if g["score_h"] == g["score_a"] else 0.0)
+        recent.setdefault(h, []).append((win_h, adj_m))
+        recent.setdefault(a, []).append((1.0 - win_h, -adj_m))
+
+    srs = {t: 0.0 for t in adj}
+    for _ in range(45):
+        next_srs = {}
+        for t, edges in adj.items():
+            num = sum(m + srs.get(opp, 0.0) for opp, m in edges)
+            next_srs[t] = num / (len(edges) + reg_lambda)
+        mean_r = sum(next_srs.values()) / max(1, len(next_srs))
+        for t in next_srs:
+            srs[t] = next_srs[t] - mean_r
+
+    out = {}
+    for t, hist in recent.items():
+        tail = hist[-10:]
+        w_sum, win_w, m_w = 0.0, 0.0, 0.0
+        for idx, (wr, mg) in enumerate(reversed(tail)):
+            wt = 0.85 ** idx
+            w_sum += wt
+            win_w += wt * wr
+            m_w += wt * mg
+        form10_wp = win_w / max(1e-6, w_sum)
+        ewm_margin = m_w / max(1e-6, w_sum)
+        out[t.lower().strip()] = {
+            "srs": round(srs.get(t, 0.0), 3),
+            "form10": round(form10_wp, 3),
+            "ewmM": round(ewm_margin, 2),
+            "gp": len(hist),
+        }
+    return out
+
+
 def main():
+    prev_models = {}
+    if os.path.exists(OUT_JSON):
+        try:
+            with open(OUT_JSON, "r", encoding="utf-8") as f:
+                prev_models = (json.load(f) or {}).get("models") or {}
+        except Exception:
+            prev_models = {}
+
     print("Fetching historical finished games across Sports & Esports...")
-    nba_g = fetch_espn_daily_history("NBA", "basketball/nba", days_back=65)
-    nhl_g = fetch_espn_daily_history("NHL", "hockey/nhl", days_back=65)
+    nba_g = fetch_espn_daily_history("NBA", "basketball/nba", days_back=75)
+    nhl_g = fetch_espn_daily_history("NHL", "hockey/nhl", days_back=75)
     nfl_g = fetch_espn_nfl_history()
     soc_g = fetch_espn_soccer_history(days_back=90)
     dota_od = fetch_opendota_history(pages=8)
@@ -706,10 +760,21 @@ def main():
     results["NHL"] = train_sport_binary(nhl_g, "NHL", 2.15, 1.85, 0.18, 2.4, 14.0, 35.0)
     results["SOCCER"] = train_soccer_model(soc_g)
     results["DOTA2_PRO"] = train_esports_glicko(dota_od, "DOTA2_PRO", has_side_bias=True)
-    results["CS2"] = train_esports_glicko(cs2_g, "CS2", has_side_bias=False)
-    results["VALORANT"] = train_esports_glicko(val_g, "VALORANT", has_side_bias=False)
-    results["LOL"] = train_esports_glicko(lol_g, "LOL", has_side_bias=False)
-    results["DOTA2_BO3"] = train_esports_glicko(dota_bo3, "DOTA2_BO3", has_side_bias=False)
+    for key_e, g_e in (("CS2", cs2_g), ("VALORANT", val_g), ("LOL", lol_g), ("DOTA2_BO3", dota_bo3)):
+        if len(g_e) >= 40:
+            results[key_e] = train_esports_glicko(g_e, key_e, has_side_bias=False)
+        elif key_e in prev_models and (prev_models[key_e].get("total_games") or 0) > 0:
+            results[key_e] = prev_models[key_e]
+        else:
+            results[key_e] = train_esports_glicko(g_e, key_e, has_side_bias=False)
+
+    # Opponent-Adjusted Ridge SRS & Last-10 Exponential Recency Form (v8.0 OTA Ratings)
+    team_ratings = {
+        "NBA": compute_ridge_srs_and_form10(nba_g, hfa=2.4, margin_cap=22.0, reg_lambda=4.5),
+        "NFL": compute_ridge_srs_and_form10(nfl_g, hfa=2.0, margin_cap=24.0, reg_lambda=3.5),
+        "NHL": compute_ridge_srs_and_form10(nhl_g, hfa=0.16, margin_cap=4.0, reg_lambda=5.0),
+        "SOCCER": compute_ridge_srs_and_form10(soc_g, hfa=0.28, margin_cap=3.5, reg_lambda=5.0),
+    }
 
     total_trained = sum(r["total_games"] for r in results.values())
     total_holdout = sum(r["test_n"] for r in results.values())
@@ -723,7 +788,7 @@ def main():
     avg_ece_v5 = round(sum(r["v5_test"]["ece"] * r["test_n"] for r in results.values()) / max(1, total_holdout), 2)
 
     artifact = {
-        "version": "5.0",
+        "version": "8.0",
         "trainedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "summary": {
             "totalGamesFetched": total_trained,
@@ -737,8 +802,10 @@ def main():
             "v4AvgEcePct": avg_ece_v4,
             "v5AvgEcePct": avg_ece_v5,
             "brierGainPct": round(((avg_brier_v4 - avg_brier_v5) / max(1e-6, avg_brier_v4)) * 100.0, 2),
+            "srsTeamCount": sum(len(v) for v in team_ratings.values()),
         },
         "models": results,
+        "teamRatings": team_ratings,
     }
 
     with open(OUT_JSON, "w", encoding="utf-8") as f:

@@ -1,239 +1,240 @@
 {
-  "version": "5.0",
-  "trainedAt": "2026-12-28T19:37:47Z",
+  "version": "8.0",
+  "trainedAt": "2027-01-01T00:39:35Z",
   "summary": {
-    "totalGamesFetched": 3989,
-    "totalHoldoutTested": 1114,
-    "v4AvgBrier": 0.2318,
-    "v5AvgBrier": 0.2238,
-    "v4AvgLogLoss": 0.6557,
-    "v5AvgLogLoss": 0.6359,
-    "v4AvgAccPct": 62.57,
-    "v5AvgAccPct": 61.58,
-    "v4AvgEcePct": 8.23,
-    "v5AvgEcePct": 6.26,
-    "brierGainPct": 3.45
+    "totalGamesFetched": 4114,
+    "totalHoldoutTested": 1158,
+    "v4AvgBrier": 0.2303,
+    "v5AvgBrier": 0.2215,
+    "v4AvgLogLoss": 0.6524,
+    "v5AvgLogLoss": 0.6315,
+    "v4AvgAccPct": 62.61,
+    "v5AvgAccPct": 63.38,
+    "v4AvgEcePct": 7.52,
+    "v5AvgEcePct": 6.19,
+    "brierGainPct": 3.82,
+    "srsTeamCount": 190
   },
   "models": {
     "NBA": {
       "league": "NBA",
-      "total_games": 450,
-      "usable_games": 386,
-      "train_n": 250,
-      "test_n": 136,
-      "mode": "residual",
-      "l2_reg": 40.0,
+      "total_games": 502,
+      "usable_games": 440,
+      "train_n": 286,
+      "test_n": 154,
+      "mode": "platt",
+      "l2_reg": 15.0,
       "weights": {
-        "mode": "residual",
-        "platt_intercept": -0.0349,
-        "platt_slope": 0.1475,
-        "net_diff_w": 0.1728,
-        "pyth_logit_w": 0.1322,
-        "elo_w": 0.2199,
-        "form5_w": 0.0616,
-        "b2b_w": 0.0229,
+        "mode": "platt",
+        "platt_intercept": -0.1673,
+        "platt_slope": 0.6567,
+        "net_diff_w": 0.0,
+        "pyth_logit_w": 0.0,
+        "elo_w": 0.0,
+        "form5_w": 0.0,
+        "b2b_w": 0.0,
         "sigma": 12.0,
-        "opt_quant_w": 0.55
+        "opt_quant_w": 0.1
       },
       "v4_test": {
-        "n": 136,
-        "acc": 61.76,
-        "brier": 0.2317,
-        "logloss": 0.653,
-        "hc_n": 68,
-        "hc_acc": 64.71,
-        "ece": 10.93
+        "n": 154,
+        "acc": 62.99,
+        "brier": 0.2258,
+        "logloss": 0.6418,
+        "hc_n": 80,
+        "hc_acc": 68.75,
+        "ece": 6.78
       },
       "v5_test": {
-        "n": 136,
-        "acc": 60.29,
-        "brier": 0.224,
-        "logloss": 0.6375,
-        "hc_n": 48,
-        "hc_acc": 77.08,
-        "ece": 7.95
+        "n": 154,
+        "acc": 64.29,
+        "brier": 0.2229,
+        "logloss": 0.6364,
+        "hc_n": 37,
+        "hc_acc": 83.78,
+        "ece": 1.8
       },
       "market_bench": {
         "n_paired": 90,
-        "market_brier": 0.2202,
-        "market_acc": 67.78,
-        "quant_brier": 0.2175,
-        "opt_quant_w": 0.55,
-        "oos_market_brier": 0.2176,
-        "oos_ensemble_brier": 0.2178,
-        "oos_ensemble_acc": 68.89
+        "market_brier": 0.1962,
+        "market_acc": 72.22,
+        "quant_brier": 0.2147,
+        "opt_quant_w": 0.1,
+        "oos_market_brier": 0.1798,
+        "oos_ensemble_brier": 0.181,
+        "oos_ensemble_acc": 77.78
       }
     },
     "NFL": {
       "league": "NFL",
-      "total_games": 237,
-      "usable_games": 173,
-      "train_n": 112,
+      "total_games": 238,
+      "usable_games": 174,
+      "train_n": 113,
       "test_n": 61,
-      "mode": "residual",
-      "l2_reg": 1.5,
-      "weights": {
-        "mode": "residual",
-        "platt_intercept": -0.1595,
-        "platt_slope": 0.4009,
-        "net_diff_w": 0.1946,
-        "pyth_logit_w": -0.1267,
-        "elo_w": 0.8285,
-        "form5_w": -0.0466,
-        "b2b_w": 0.0,
-        "sigma": 13.86,
-        "opt_quant_w": 0.55
-      },
-      "v4_test": {
-        "n": 61,
-        "acc": 67.21,
-        "brier": 0.2196,
-        "logloss": 0.6299,
-        "hc_n": 13,
-        "hc_acc": 69.23,
-        "ece": 6.36
-      },
-      "v5_test": {
-        "n": 61,
-        "acc": 63.93,
-        "brier": 0.2202,
-        "logloss": 0.6245,
-        "hc_n": 38,
-        "hc_acc": 68.42,
-        "ece": 9.64
-      },
-      "market_bench": {
-        "n_paired": 61,
-        "market_brier": 0.2157,
-        "market_acc": 67.21,
-        "quant_brier": 0.2202,
-        "opt_quant_w": 0.55,
-        "oos_market_brier": 0.2121,
-        "oos_ensemble_brier": 0.2143,
-        "oos_ensemble_acc": 64.52
-      }
-    },
-    "NHL": {
-      "league": "NHL",
-      "total_games": 451,
-      "usable_games": 380,
-      "train_n": 247,
-      "test_n": 133,
       "mode": "platt",
       "l2_reg": 0.5,
       "weights": {
         "mode": "platt",
-        "platt_intercept": -0.2715,
-        "platt_slope": 0.6677,
+        "platt_intercept": -0.4958,
+        "platt_slope": 1.7316,
+        "net_diff_w": 0.0,
+        "pyth_logit_w": 0.0,
+        "elo_w": 0.0,
+        "form5_w": 0.0,
+        "b2b_w": 0.0,
+        "sigma": 13.86,
+        "opt_quant_w": 0.1
+      },
+      "v4_test": {
+        "n": 61,
+        "acc": 68.85,
+        "brier": 0.2158,
+        "logloss": 0.6222,
+        "hc_n": 14,
+        "hc_acc": 71.43,
+        "ece": 5.95
+      },
+      "v5_test": {
+        "n": 61,
+        "acc": 65.57,
+        "brier": 0.2152,
+        "logloss": 0.6158,
+        "hc_n": 31,
+        "hc_acc": 70.97,
+        "ece": 8.6
+      },
+      "market_bench": {
+        "n_paired": 61,
+        "market_brier": 0.2085,
+        "market_acc": 68.85,
+        "quant_brier": 0.2152,
+        "opt_quant_w": 0.1,
+        "oos_market_brier": 0.2113,
+        "oos_ensemble_brier": 0.2096,
+        "oos_ensemble_acc": 74.19
+      }
+    },
+    "NHL": {
+      "league": "NHL",
+      "total_games": 512,
+      "usable_games": 441,
+      "train_n": 286,
+      "test_n": 155,
+      "mode": "platt",
+      "l2_reg": 0.5,
+      "weights": {
+        "mode": "platt",
+        "platt_intercept": -0.1763,
+        "platt_slope": 0.6324,
         "net_diff_w": 0.0,
         "pyth_logit_w": 0.0,
         "elo_w": 0.0,
         "form5_w": 0.0,
         "b2b_w": 0.0,
         "sigma": 1.85,
-        "opt_quant_w": 0.15
+        "opt_quant_w": 0.55
       },
       "v4_test": {
-        "n": 133,
-        "acc": 54.14,
-        "brier": 0.2602,
-        "logloss": 0.7164,
-        "hc_n": 49,
-        "hc_acc": 57.14,
-        "ece": 10.56
+        "n": 155,
+        "acc": 50.97,
+        "brier": 0.2562,
+        "logloss": 0.7079,
+        "hc_n": 50,
+        "hc_acc": 58.0,
+        "ece": 6.09
       },
       "v5_test": {
-        "n": 133,
-        "acc": 50.38,
-        "brier": 0.261,
-        "logloss": 0.7167,
-        "hc_n": 23,
-        "hc_acc": 56.52,
-        "ece": 10.62
+        "n": 155,
+        "acc": 52.26,
+        "brier": 0.2533,
+        "logloss": 0.7003,
+        "hc_n": 22,
+        "hc_acc": 59.09,
+        "ece": 6.96
       },
       "market_bench": {
         "n_paired": 90,
-        "market_brier": 0.2635,
-        "market_acc": 48.89,
-        "quant_brier": 0.2695,
-        "opt_quant_w": 0.15,
-        "oos_market_brier": 0.2727,
-        "oos_ensemble_brier": 0.2729,
-        "oos_ensemble_acc": 44.44
+        "market_brier": 0.2474,
+        "market_acc": 56.67,
+        "quant_brier": 0.2559,
+        "opt_quant_w": 0.55,
+        "oos_market_brier": 0.2273,
+        "oos_ensemble_brier": 0.2373,
+        "oos_ensemble_acc": 60.0
       }
     },
     "SOCCER": {
       "league": "SOCCER_TOP5",
-      "total_games": 504,
-      "usable_games": 359,
-      "train_n": 233,
-      "test_n": 126,
+      "total_games": 514,
+      "usable_games": 369,
+      "train_n": 239,
+      "test_n": 130,
       "mode": "platt",
-      "l2_reg": 6.0,
-      "draw_rate_empirical": 0.2256,
+      "l2_reg": 40.0,
+      "draw_rate_empirical": 0.2276,
       "weights": {
         "mode": "platt",
-        "platt_intercept": -0.3518,
-        "platt_slope": 0.6436,
+        "platt_intercept": -0.2791,
+        "platt_slope": 0.3148,
         "gd_diff_w": 0.0,
         "elo_w": 0.0,
         "form5_w": 0.0,
-        "draw_intercept": -0.985,
-        "draw_abs_gd_w": -0.2419,
+        "draw_intercept": -0.9843,
+        "draw_abs_gd_w": -0.2471,
         "opt_quant_w": 0.3
       },
       "v4_test": {
-        "n": 126,
-        "acc": 57.94,
-        "brier": 0.2456,
-        "logloss": 0.6847,
-        "hc_n": 41,
-        "hc_acc": 60.98,
-        "ece": 11.31
+        "n": 130,
+        "acc": 59.23,
+        "brier": 0.239,
+        "logloss": 0.6696,
+        "hc_n": 37,
+        "hc_acc": 64.86,
+        "ece": 13.81
       },
       "v5_test": {
-        "n": 126,
-        "acc": 57.14,
-        "brier": 0.2336,
-        "logloss": 0.6591,
-        "hc_n": 20,
-        "hc_acc": 80.0,
-        "ece": 2.01
+        "n": 130,
+        "acc": 60.0,
+        "brier": 0.233,
+        "logloss": 0.6587,
+        "hc_n": 2,
+        "hc_acc": 100.0,
+        "ece": 3.09
       },
       "market_bench": null
     },
     "DOTA2_PRO": {
       "league": "DOTA2_PRO",
-      "total_games": 747,
-      "usable_games": 598,
-      "train_n": 388,
+      "total_games": 748,
+      "usable_games": 599,
+      "train_n": 389,
       "test_n": 210,
       "mode": "platt",
       "l2_reg": 2.0,
       "weights": {
         "mode": "platt",
-        "side_intercept": -0.0103,
-        "glicko_slope": 1.0902,
+        "side_intercept": -0.0367,
+        "glicko_slope": 1.0915,
         "rank_w": 0.0,
         "opt_quant_w": 0.45
       },
       "v4_test": {
         "n": 210,
-        "acc": 60.0,
-        "brier": 0.2294,
-        "logloss": 0.6499,
+        "acc": 60.48,
+        "brier": 0.2282,
+        "logloss": 0.6474,
         "hc_n": 56,
         "hc_acc": 75.0,
-        "ece": 2.07
+        "ece": 2.39
       },
       "v5_test": {
         "n": 210,
-        "acc": 59.52,
-        "brier": 0.2292,
-        "logloss": 0.6493,
-        "hc_n": 63,
-        "hc_acc": 71.43,
-        "ece": 0.67
+        "acc": 60.95,
+        "brier": 0.2282,
+        "logloss": 0.6471,
+        "hc_n": 64,
+        "hc_acc": 71.88,
+        "ece": 2.02
       }
     },
     "CS2": {
@@ -243,31 +244,31 @@
       "train_n": 208,
       "test_n": 112,
       "mode": "platt",
-      "l2_reg": 2.0,
+      "l2_reg": 0.5,
       "weights": {
         "mode": "platt",
         "side_intercept": 0.0,
-        "glicko_slope": 2.0242,
+        "glicko_slope": 2.7898,
         "rank_w": 0.0,
         "opt_quant_w": 0.45
       },
       "v4_test": {
         "n": 112,
         "acc": 62.5,
-        "brier": 0.2345,
-        "logloss": 0.6617,
-        "hc_n": 1,
+        "brier": 0.2331,
+        "logloss": 0.6585,
+        "hc_n": 2,
         "hc_acc": 100.0,
-        "ece": 6.74
+        "ece": 8.06
       },
       "v5_test": {
         "n": 112,
         "acc": 62.5,
-        "brier": 0.2277,
-        "logloss": 0.6471,
-        "hc_n": 34,
-        "hc_acc": 67.65,
-        "ece": 6.02
+        "brier": 0.2267,
+        "logloss": 0.643,
+        "hc_n": 51,
+        "hc_acc": 66.67,
+        "ece": 11.22
       }
     },
     "VALORANT": {
@@ -281,27 +282,27 @@
       "weights": {
         "mode": "platt",
         "side_intercept": 0.0,
-        "glicko_slope": 1.2535,
+        "glicko_slope": 1.2245,
         "rank_w": 0.0,
         "opt_quant_w": 0.45
       },
       "v4_test": {
         "n": 112,
         "acc": 63.39,
-        "brier": 0.2388,
-        "logloss": 0.6714,
-        "hc_n": 12,
-        "hc_acc": 66.67,
-        "ece": 11.26
+        "brier": 0.2394,
+        "logloss": 0.6726,
+        "hc_n": 11,
+        "hc_acc": 63.64,
+        "ece": 11.29
       },
       "v5_test": {
         "n": 112,
         "acc": 63.39,
-        "brier": 0.2382,
-        "logloss": 0.6711,
-        "hc_n": 21,
-        "hc_acc": 66.67,
-        "ece": 11.17
+        "brier": 0.2389,
+        "logloss": 0.6725,
+        "hc_n": 19,
+        "hc_acc": 68.42,
+        "ece": 11.21
       }
     },
     "LOL": {
@@ -315,7 +316,7 @@
       "weights": {
         "mode": "platt",
         "side_intercept": 0.0,
-        "glicko_slope": 3.0136,
+        "glicko_slope": 2.9963,
         "rank_w": 0.0,
         "opt_quant_w": 0.45
       },
@@ -323,19 +324,19 @@
         "n": 112,
         "acc": 69.64,
         "brier": 0.2217,
-        "logloss": 0.6357,
+        "logloss": 0.6356,
         "hc_n": 4,
         "hc_acc": 100.0,
-        "ece": 5.76
+        "ece": 5.75
       },
       "v5_test": {
         "n": 112,
         "acc": 69.64,
-        "brier": 0.1949,
-        "logloss": 0.5728,
+        "brier": 0.1948,
+        "logloss": 0.5727,
         "hc_n": 54,
         "hc_acc": 77.78,
-        "ece": 5.28
+        "ece": 5.34
       }
     },
     "DOTA2_BO3": {
@@ -344,32 +345,1182 @@
       "usable_games": 320,
       "train_n": 208,
       "test_n": 112,
-      "mode": "platt",
-      "l2_reg": 0.5,
+      "mode": "residual",
+      "l2_reg": 1.5,
       "weights": {
-        "mode": "platt",
+        "mode": "residual",
         "side_intercept": 0.0,
-        "glicko_slope": 2.5717,
-        "rank_w": 0.0,
+        "glicko_slope": 1.1272,
+        "rank_w": 1.1907,
         "opt_quant_w": 0.45
       },
       "v4_test": {
         "n": 112,
-        "acc": 73.21,
-        "brier": 0.1947,
-        "logloss": 0.5776,
-        "hc_n": 26,
-        "hc_acc": 96.15,
-        "ece": 12.24
+        "acc": 75.0,
+        "brier": 0.1986,
+        "logloss": 0.5861,
+        "hc_n": 22,
+        "hc_acc": 100.0,
+        "ece": 11.1
       },
       "v5_test": {
         "n": 112,
-        "acc": 73.21,
-        "brier": 0.1704,
-        "logloss": 0.5095,
-        "hc_n": 80,
-        "hc_acc": 80.0,
-        "ece": 8.8
+        "acc": 79.46,
+        "brier": 0.1568,
+        "logloss": 0.4832,
+        "hc_n": 70,
+        "hc_acc": 87.14,
+        "ece": 12.09
+      }
+    }
+  },
+  "teamRatings": {
+    "NBA": {
+      "detroit pistons": {
+        "srs": 3.266,
+        "form10": 0.648,
+        "ewmM": 2.97,
+        "gp": 33
+      },
+      "boston celtics": {
+        "srs": 6.851,
+        "form10": 1.0,
+        "ewmM": 11.22,
+        "gp": 34
+      },
+      "new york knicks": {
+        "srs": 0.794,
+        "form10": 0.519,
+        "ewmM": 0.52,
+        "gp": 33
+      },
+      "philadelphia 76ers": {
+        "srs": 0.179,
+        "form10": 0.479,
+        "ewmM": 0.49,
+        "gp": 34
+      },
+      "san antonio spurs": {
+        "srs": 7.735,
+        "form10": 0.94,
+        "ewmM": 14.53,
+        "gp": 37
+      },
+      "oklahoma city thunder": {
+        "srs": 1.974,
+        "form10": 0.832,
+        "ewmM": 8.33,
+        "gp": 33
+      },
+      "orlando magic": {
+        "srs": 0.04,
+        "form10": 0.622,
+        "ewmM": 4.55,
+        "gp": 33
+      },
+      "atlanta hawks": {
+        "srs": 1.22,
+        "form10": 0.617,
+        "ewmM": 0.58,
+        "gp": 33
+      },
+      "washington wizards": {
+        "srs": -4.092,
+        "form10": 0.303,
+        "ewmM": -6.43,
+        "gp": 34
+      },
+      "milwaukee bucks": {
+        "srs": -7.535,
+        "form10": 0.0,
+        "ewmM": -13.22,
+        "gp": 35
+      },
+      "miami heat": {
+        "srs": -0.617,
+        "form10": 0.345,
+        "ewmM": -7.31,
+        "gp": 33
+      },
+      "minnesota timberwolves": {
+        "srs": 3.889,
+        "form10": 0.35,
+        "ewmM": -1.01,
+        "gp": 35
+      },
+      "brooklyn nets": {
+        "srs": -3.111,
+        "form10": 0.366,
+        "ewmM": -3.66,
+        "gp": 33
+      },
+      "charlotte hornets": {
+        "srs": -1.61,
+        "form10": 0.743,
+        "ewmM": 3.83,
+        "gp": 33
+      },
+      "toronto raptors": {
+        "srs": -0.914,
+        "form10": 0.499,
+        "ewmM": -1.57,
+        "gp": 33
+      },
+      "chicago bulls": {
+        "srs": -2.042,
+        "form10": 0.288,
+        "ewmM": -2.17,
+        "gp": 33
+      },
+      "memphis grizzlies": {
+        "srs": 3.61,
+        "form10": 0.501,
+        "ewmM": 0.07,
+        "gp": 35
+      },
+      "utah jazz": {
+        "srs": -3.651,
+        "form10": 0.317,
+        "ewmM": -2.77,
+        "gp": 34
+      },
+      "new orleans pelicans": {
+        "srs": -5.084,
+        "form10": 0.043,
+        "ewmM": -9.59,
+        "gp": 35
+      },
+      "indiana pacers": {
+        "srs": -0.807,
+        "form10": 0.536,
+        "ewmM": -2.43,
+        "gp": 34
+      },
+      "houston rockets": {
+        "srs": 5.343,
+        "form10": 0.311,
+        "ewmM": 0.55,
+        "gp": 33
+      },
+      "dallas mavericks": {
+        "srs": 2.813,
+        "form10": 0.874,
+        "ewmM": 9.69,
+        "gp": 31
+      },
+      "los angeles lakers": {
+        "srs": 3.456,
+        "form10": 0.707,
+        "ewmM": 0.76,
+        "gp": 33
+      },
+      "golden state warriors": {
+        "srs": -0.509,
+        "form10": 0.392,
+        "ewmM": -2.98,
+        "gp": 34
+      },
+      "portland trail blazers": {
+        "srs": 2.375,
+        "form10": 0.34,
+        "ewmM": -1.25,
+        "gp": 33
+      },
+      "phoenix suns": {
+        "srs": -0.414,
+        "form10": 0.707,
+        "ewmM": 0.6,
+        "gp": 33
+      },
+      "la clippers": {
+        "srs": -5.403,
+        "form10": 0.097,
+        "ewmM": -9.25,
+        "gp": 33
+      },
+      "sacramento kings": {
+        "srs": -9.029,
+        "form10": 0.134,
+        "ewmM": -10.84,
+        "gp": 31
+      },
+      "cleveland cavaliers": {
+        "srs": -0.606,
+        "form10": 0.677,
+        "ewmM": 4.43,
+        "gp": 34
+      },
+      "denver nuggets": {
+        "srs": 1.88,
+        "form10": 0.711,
+        "ewmM": 8.08,
+        "gp": 32
+      }
+    },
+    "NFL": {
+      "seattle seahawks": {
+        "srs": 5.086,
+        "form10": 0.799,
+        "ewmM": 9.17,
+        "gp": 15
+      },
+      "new england patriots": {
+        "srs": 1.072,
+        "form10": 0.474,
+        "ewmM": -3.99,
+        "gp": 15
+      },
+      "los angeles rams": {
+        "srs": 2.348,
+        "form10": 0.52,
+        "ewmM": 2.35,
+        "gp": 15
+      },
+      "san francisco 49ers": {
+        "srs": 6.789,
+        "form10": 0.762,
+        "ewmM": 6.79,
+        "gp": 15
+      },
+      "cincinnati bengals": {
+        "srs": 3.883,
+        "form10": 0.644,
+        "ewmM": 4.08,
+        "gp": 15
+      },
+      "tampa bay buccaneers": {
+        "srs": 0.158,
+        "form10": 0.547,
+        "ewmM": 1.51,
+        "gp": 15
+      },
+      "detroit lions": {
+        "srs": 4.06,
+        "form10": 0.903,
+        "ewmM": 6.04,
+        "gp": 15
+      },
+      "new orleans saints": {
+        "srs": -2.515,
+        "form10": 0.449,
+        "ewmM": 0.88,
+        "gp": 15
+      },
+      "tennessee titans": {
+        "srs": -6.25,
+        "form10": 0.317,
+        "ewmM": -4.8,
+        "gp": 15
+      },
+      "new york jets": {
+        "srs": -0.642,
+        "form10": 0.558,
+        "ewmM": 5.09,
+        "gp": 15
+      },
+      "indianapolis colts": {
+        "srs": -4.823,
+        "form10": 0.218,
+        "ewmM": -5.89,
+        "gp": 15
+      },
+      "baltimore ravens": {
+        "srs": -3.313,
+        "form10": 0.23,
+        "ewmM": -5.63,
+        "gp": 14
+      },
+      "pittsburgh steelers": {
+        "srs": 0.615,
+        "form10": 0.474,
+        "ewmM": -1.23,
+        "gp": 14
+      },
+      "atlanta falcons": {
+        "srs": -4.242,
+        "form10": 0.21,
+        "ewmM": -11.25,
+        "gp": 15
+      },
+      "carolina panthers": {
+        "srs": 2.36,
+        "form10": 0.731,
+        "ewmM": 6.95,
+        "gp": 15
+      },
+      "chicago bears": {
+        "srs": 5.396,
+        "form10": 0.841,
+        "ewmM": 5.21,
+        "gp": 15
+      },
+      "jacksonville jaguars": {
+        "srs": 6.432,
+        "form10": 0.759,
+        "ewmM": 8.04,
+        "gp": 15
+      },
+      "cleveland browns": {
+        "srs": -1.248,
+        "form10": 0.427,
+        "ewmM": 1.03,
+        "gp": 15
+      },
+      "houston texans": {
+        "srs": 1.113,
+        "form10": 0.47,
+        "ewmM": 2.61,
+        "gp": 15
+      },
+      "buffalo bills": {
+        "srs": 6.873,
+        "form10": 0.885,
+        "ewmM": 7.72,
+        "gp": 15
+      },
+      "las vegas raiders": {
+        "srs": -3.349,
+        "form10": 0.361,
+        "ewmM": -6.48,
+        "gp": 15
+      },
+      "miami dolphins": {
+        "srs": -6.974,
+        "form10": 0.043,
+        "ewmM": -10.74,
+        "gp": 15
+      },
+      "minnesota vikings": {
+        "srs": 3.074,
+        "form10": 0.461,
+        "ewmM": -0.98,
+        "gp": 15
+      },
+      "green bay packers": {
+        "srs": 2.206,
+        "form10": 0.447,
+        "ewmM": 3.23,
+        "gp": 15
+      },
+      "philadelphia eagles": {
+        "srs": -6.323,
+        "form10": 0.18,
+        "ewmM": -8.86,
+        "gp": 15
+      },
+      "washington commanders": {
+        "srs": -1.759,
+        "form10": 0.623,
+        "ewmM": 2.34,
+        "gp": 14
+      },
+      "los angeles chargers": {
+        "srs": -5.844,
+        "form10": 0.392,
+        "ewmM": -3.77,
+        "gp": 15
+      },
+      "arizona cardinals": {
+        "srs": -8.849,
+        "form10": 0.238,
+        "ewmM": -14.76,
+        "gp": 15
+      },
+      "new york giants": {
+        "srs": -1.633,
+        "form10": 0.45,
+        "ewmM": -3.23,
+        "gp": 14
+      },
+      "dallas cowboys": {
+        "srs": -1.629,
+        "form10": 0.219,
+        "ewmM": -3.67,
+        "gp": 15
+      },
+      "kansas city chiefs": {
+        "srs": 5.668,
+        "form10": 0.515,
+        "ewmM": 4.76,
+        "gp": 15
+      },
+      "denver broncos": {
+        "srs": 2.261,
+        "form10": 0.716,
+        "ewmM": 2.93,
+        "gp": 15
+      }
+    },
+    "NHL": {
+      "minnesota wild": {
+        "srs": 0.479,
+        "form10": 0.481,
+        "ewmM": -0.79,
+        "gp": 33
+      },
+      "columbus blue jackets": {
+        "srs": -0.266,
+        "form10": 0.469,
+        "ewmM": -0.92,
+        "gp": 34
+      },
+      "calgary flames": {
+        "srs": -0.374,
+        "form10": 0.456,
+        "ewmM": -0.35,
+        "gp": 33
+      },
+      "carolina hurricanes": {
+        "srs": 1.395,
+        "form10": 0.832,
+        "ewmM": 2.05,
+        "gp": 31
+      },
+      "new york rangers": {
+        "srs": -0.238,
+        "form10": 0.662,
+        "ewmM": -0.02,
+        "gp": 30
+      },
+      "anaheim ducks": {
+        "srs": -0.221,
+        "form10": 0.498,
+        "ewmM": -0.31,
+        "gp": 34
+      },
+      "philadelphia flyers": {
+        "srs": -0.037,
+        "form10": 0.425,
+        "ewmM": 0.21,
+        "gp": 31
+      },
+      "colorado avalanche": {
+        "srs": 0.738,
+        "form10": 0.513,
+        "ewmM": 0.06,
+        "gp": 30
+      },
+      "toronto maple leafs": {
+        "srs": -0.547,
+        "form10": 0.202,
+        "ewmM": -0.88,
+        "gp": 33
+      },
+      "san jose sharks": {
+        "srs": -0.509,
+        "form10": 0.762,
+        "ewmM": 0.89,
+        "gp": 35
+      },
+      "utah mammoth": {
+        "srs": -0.351,
+        "form10": 0.465,
+        "ewmM": -0.41,
+        "gp": 32
+      },
+      "pittsburgh penguins": {
+        "srs": -0.461,
+        "form10": 0.271,
+        "ewmM": -1.37,
+        "gp": 31
+      },
+      "montreal canadiens": {
+        "srs": 0.159,
+        "form10": 0.63,
+        "ewmM": 0.85,
+        "gp": 34
+      },
+      "new jersey devils": {
+        "srs": 0.852,
+        "form10": 0.247,
+        "ewmM": -1.26,
+        "gp": 33
+      },
+      "new york islanders": {
+        "srs": -0.052,
+        "form10": 0.514,
+        "ewmM": -0.3,
+        "gp": 32
+      },
+      "washington capitals": {
+        "srs": 0.385,
+        "form10": 0.847,
+        "ewmM": 1.78,
+        "gp": 30
+      },
+      "los angeles kings": {
+        "srs": 0.102,
+        "form10": 0.666,
+        "ewmM": 0.72,
+        "gp": 32
+      },
+      "st. louis blues": {
+        "srs": 0.193,
+        "form10": 0.552,
+        "ewmM": 0.13,
+        "gp": 34
+      },
+      "winnipeg jets": {
+        "srs": -0.021,
+        "form10": 0.585,
+        "ewmM": -0.36,
+        "gp": 33
+      },
+      "dallas stars": {
+        "srs": 0.113,
+        "form10": 0.404,
+        "ewmM": -0.17,
+        "gp": 30
+      },
+      "boston bruins": {
+        "srs": -0.172,
+        "form10": 0.354,
+        "ewmM": -0.91,
+        "gp": 31
+      },
+      "edmonton oilers": {
+        "srs": 0.673,
+        "form10": 0.771,
+        "ewmM": 1.11,
+        "gp": 34
+      },
+      "seattle kraken": {
+        "srs": -0.577,
+        "form10": 0.229,
+        "ewmM": -0.7,
+        "gp": 29
+      },
+      "detroit red wings": {
+        "srs": -0.226,
+        "form10": 0.426,
+        "ewmM": 0.41,
+        "gp": 33
+      },
+      "vancouver canucks": {
+        "srs": -1.365,
+        "form10": 0.361,
+        "ewmM": -0.21,
+        "gp": 32
+      },
+      "vegas golden knights": {
+        "srs": -0.14,
+        "form10": 0.242,
+        "ewmM": -0.37,
+        "gp": 32
+      },
+      "tampa bay lightning": {
+        "srs": -0.228,
+        "form10": 0.174,
+        "ewmM": -1.64,
+        "gp": 33
+      },
+      "buffalo sabres": {
+        "srs": 0.168,
+        "form10": 0.611,
+        "ewmM": 0.26,
+        "gp": 31
+      },
+      "ottawa senators": {
+        "srs": 0.557,
+        "form10": 0.614,
+        "ewmM": 1.06,
+        "gp": 32
+      },
+      "florida panthers": {
+        "srs": 0.379,
+        "form10": 0.732,
+        "ewmM": 0.9,
+        "gp": 31
+      },
+      "nashville predators": {
+        "srs": 0.36,
+        "form10": 0.613,
+        "ewmM": 0.61,
+        "gp": 32
+      },
+      "chicago blackhawks": {
+        "srs": -0.767,
+        "form10": 0.273,
+        "ewmM": -1.46,
+        "gp": 29
+      }
+    },
+    "SOCCER": {
+      "borussia dortmund": {
+        "srs": 0.211,
+        "form10": 0.616,
+        "ewmM": 0.23,
+        "gp": 10
+      },
+      "werder bremen": {
+        "srs": -0.039,
+        "form10": 0.332,
+        "ewmM": -0.52,
+        "gp": 10
+      },
+      "lens": {
+        "srs": 0.291,
+        "form10": 0.586,
+        "ewmM": 0.51,
+        "gp": 9
+      },
+      "lyon": {
+        "srs": -0.095,
+        "form10": 0.435,
+        "ewmM": -0.35,
+        "gp": 9
+      },
+      "m\u00e1laga": {
+        "srs": -0.943,
+        "form10": 0.052,
+        "ewmM": -1.71,
+        "gp": 10
+      },
+      "espanyol": {
+        "srs": 0.076,
+        "form10": 0.622,
+        "ewmM": 0.48,
+        "gp": 10
+      },
+      "arsenal": {
+        "srs": 0.624,
+        "form10": 0.765,
+        "ewmM": 0.83,
+        "gp": 13
+      },
+      "leeds united": {
+        "srs": 0.451,
+        "form10": 0.658,
+        "ewmM": 1.11,
+        "gp": 13
+      },
+      "genoa": {
+        "srs": -0.334,
+        "form10": 0.346,
+        "ewmM": -0.99,
+        "gp": 11
+      },
+      "fiorentina": {
+        "srs": -0.472,
+        "form10": 0.277,
+        "ewmM": -0.67,
+        "gp": 11
+      },
+      "1. fc union berlin": {
+        "srs": -0.711,
+        "form10": 0.134,
+        "ewmM": -1.57,
+        "gp": 10
+      },
+      "sv elversberg": {
+        "srs": -0.025,
+        "form10": 0.508,
+        "ewmM": 0.29,
+        "gp": 10
+      },
+      "fc augsburg": {
+        "srs": 0.1,
+        "form10": 0.585,
+        "ewmM": 0.31,
+        "gp": 10
+      },
+      "bayern munich": {
+        "srs": 0.536,
+        "form10": 0.678,
+        "ewmM": 0.55,
+        "gp": 10
+      },
+      "mainz": {
+        "srs": -0.418,
+        "form10": 0.394,
+        "ewmM": -0.71,
+        "gp": 10
+      },
+      "bayer leverkusen": {
+        "srs": 0.671,
+        "form10": 0.87,
+        "ewmM": 1.6,
+        "gp": 10
+      },
+      "sc paderborn 07": {
+        "srs": -0.404,
+        "form10": 0.277,
+        "ewmM": -0.74,
+        "gp": 10
+      },
+      "vfb stuttgart": {
+        "srs": -0.053,
+        "form10": 0.461,
+        "ewmM": -0.19,
+        "gp": 10
+      },
+      "tsg hoffenheim": {
+        "srs": 0.18,
+        "form10": 0.607,
+        "ewmM": 0.62,
+        "gp": 10
+      },
+      "hamburg sv": {
+        "srs": -0.294,
+        "form10": 0.463,
+        "ewmM": -0.41,
+        "gp": 10
+      },
+      "aston villa": {
+        "srs": 0.271,
+        "form10": 0.652,
+        "ewmM": 0.44,
+        "gp": 13
+      },
+      "brentford": {
+        "srs": 0.366,
+        "form10": 0.645,
+        "ewmM": 0.68,
+        "gp": 13
+      },
+      "chelsea": {
+        "srs": 0.341,
+        "form10": 0.627,
+        "ewmM": 0.91,
+        "gp": 13
+      },
+      "afc bournemouth": {
+        "srs": 0.147,
+        "form10": 0.52,
+        "ewmM": 0.05,
+        "gp": 13
+      },
+      "ipswich town": {
+        "srs": -0.816,
+        "form10": 0.136,
+        "ewmM": -1.95,
+        "gp": 13
+      },
+      "fulham": {
+        "srs": -0.44,
+        "form10": 0.167,
+        "ewmM": -1.49,
+        "gp": 13
+      },
+      "sunderland": {
+        "srs": -0.357,
+        "form10": 0.462,
+        "ewmM": -0.15,
+        "gp": 13
+      },
+      "brighton & hove albion": {
+        "srs": 0.618,
+        "form10": 0.686,
+        "ewmM": 1.17,
+        "gp": 13
+      },
+      "alav\u00e9s": {
+        "srs": 0.054,
+        "form10": 0.617,
+        "ewmM": 0.33,
+        "gp": 10
+      },
+      "atl\u00e9tico madrid": {
+        "srs": 0.608,
+        "form10": 0.601,
+        "ewmM": 0.66,
+        "gp": 11
+      },
+      "lille": {
+        "srs": -0.157,
+        "form10": 0.393,
+        "ewmM": -0.4,
+        "gp": 9
+      },
+      "le havre ac": {
+        "srs": -0.72,
+        "form10": 0.361,
+        "ewmM": -0.77,
+        "gp": 9
+      },
+      "internazionale": {
+        "srs": 0.883,
+        "form10": 0.734,
+        "ewmM": 1.39,
+        "gp": 11
+      },
+      "parma": {
+        "srs": -0.777,
+        "form10": 0.259,
+        "ewmM": -1.24,
+        "gp": 11
+      },
+      "manchester united": {
+        "srs": -0.449,
+        "form10": 0.468,
+        "ewmM": -0.03,
+        "gp": 13
+      },
+      "tottenham hotspur": {
+        "srs": 0.337,
+        "form10": 0.516,
+        "ewmM": 0.02,
+        "gp": 13
+      },
+      "barcelona": {
+        "srs": 1.509,
+        "form10": 0.949,
+        "ewmM": 2.35,
+        "gp": 11
+      },
+      "getafe": {
+        "srs": -0.764,
+        "form10": 0.34,
+        "ewmM": -1.21,
+        "gp": 10
+      },
+      "rb leipzig": {
+        "srs": 0.586,
+        "form10": 0.598,
+        "ewmM": 0.54,
+        "gp": 10
+      },
+      "eintracht frankfurt": {
+        "srs": -0.086,
+        "form10": 0.532,
+        "ewmM": -0.27,
+        "gp": 10
+      },
+      "napoli": {
+        "srs": 0.226,
+        "form10": 0.454,
+        "ewmM": -0.06,
+        "gp": 11
+      },
+      "frosinone": {
+        "srs": -0.035,
+        "form10": 0.54,
+        "ewmM": -0.2,
+        "gp": 11
+      },
+      "as monaco": {
+        "srs": -0.232,
+        "form10": 0.481,
+        "ewmM": -0.13,
+        "gp": 9
+      },
+      "toulouse": {
+        "srs": 0.207,
+        "form10": 0.526,
+        "ewmM": 0.04,
+        "gp": 9
+      },
+      "brest": {
+        "srs": 0.382,
+        "form10": 0.534,
+        "ewmM": 0.35,
+        "gp": 9
+      },
+      "angers": {
+        "srs": -1.124,
+        "form10": 0.232,
+        "ewmM": -1.61,
+        "gp": 9
+      },
+      "lorient": {
+        "srs": 0.216,
+        "form10": 0.676,
+        "ewmM": 0.58,
+        "gp": 9
+      },
+      "paris fc": {
+        "srs": 0.195,
+        "form10": 0.454,
+        "ewmM": 0.14,
+        "gp": 9
+      },
+      "paris saint-germain": {
+        "srs": 1.179,
+        "form10": 1.0,
+        "ewmM": 1.87,
+        "gp": 9
+      },
+      "le mans": {
+        "srs": -0.406,
+        "form10": 0.432,
+        "ewmM": -0.49,
+        "gp": 9
+      },
+      "real madrid": {
+        "srs": 1.38,
+        "form10": 0.835,
+        "ewmM": 2.14,
+        "gp": 11
+      },
+      "villarreal": {
+        "srs": 0.485,
+        "form10": 0.763,
+        "ewmM": 1.09,
+        "gp": 10
+      },
+      "como": {
+        "srs": 0.579,
+        "form10": 0.689,
+        "ewmM": 0.65,
+        "gp": 11
+      },
+      "as roma": {
+        "srs": 0.731,
+        "form10": 0.494,
+        "ewmM": 0.56,
+        "gp": 11
+      },
+      "elche": {
+        "srs": -0.348,
+        "form10": 0.235,
+        "ewmM": -0.8,
+        "gp": 10
+      },
+      "celta vigo": {
+        "srs": -0.403,
+        "form10": 0.223,
+        "ewmM": -1.15,
+        "gp": 10
+      },
+      "crystal palace": {
+        "srs": -0.59,
+        "form10": 0.31,
+        "ewmM": -0.71,
+        "gp": 13
+      },
+      "nottingham forest": {
+        "srs": -0.241,
+        "form10": 0.497,
+        "ewmM": -0.13,
+        "gp": 13
+      },
+      "hull city": {
+        "srs": 0.023,
+        "form10": 0.485,
+        "ewmM": -0.31,
+        "gp": 13
+      },
+      "everton": {
+        "srs": -0.437,
+        "form10": 0.272,
+        "ewmM": -0.75,
+        "gp": 13
+      },
+      "lazio": {
+        "srs": 1.08,
+        "form10": 0.891,
+        "ewmM": 1.67,
+        "gp": 11
+      },
+      "monza": {
+        "srs": 0.07,
+        "form10": 0.621,
+        "ewmM": 0.32,
+        "gp": 11
+      },
+      "lecce": {
+        "srs": -0.693,
+        "form10": 0.22,
+        "ewmM": -1.38,
+        "gp": 11
+      },
+      "bologna": {
+        "srs": 0.424,
+        "form10": 0.692,
+        "ewmM": 0.72,
+        "gp": 11
+      },
+      "nice": {
+        "srs": 0.478,
+        "form10": 0.456,
+        "ewmM": 0.42,
+        "gp": 9
+      },
+      "strasbourg": {
+        "srs": -0.426,
+        "form10": 0.228,
+        "ewmM": -0.63,
+        "gp": 9
+      },
+      "fc cologne": {
+        "srs": 0.219,
+        "form10": 0.524,
+        "ewmM": 0.54,
+        "gp": 10
+      },
+      "borussia m\u00f6nchengladbach": {
+        "srs": -0.431,
+        "form10": 0.232,
+        "ewmM": -0.69,
+        "gp": 10
+      },
+      "real sociedad": {
+        "srs": -0.262,
+        "form10": 0.323,
+        "ewmM": -1.0,
+        "gp": 11
+      },
+      "deportivo": {
+        "srs": -0.4,
+        "form10": 0.352,
+        "ewmM": -1.1,
+        "gp": 10
+      },
+      "stade rennais": {
+        "srs": 0.202,
+        "form10": 0.548,
+        "ewmM": 0.32,
+        "gp": 9
+      },
+      "aj auxerre": {
+        "srs": -0.559,
+        "form10": 0.34,
+        "ewmM": -0.73,
+        "gp": 9
+      },
+      "liverpool": {
+        "srs": 0.429,
+        "form10": 0.687,
+        "ewmM": 0.79,
+        "gp": 13
+      },
+      "manchester city": {
+        "srs": 0.307,
+        "form10": 0.641,
+        "ewmM": 0.35,
+        "gp": 13
+      },
+      "sc freiburg": {
+        "srs": 0.391,
+        "form10": 0.764,
+        "ewmM": 0.8,
+        "gp": 10
+      },
+      "schalke 04": {
+        "srs": -0.434,
+        "form10": 0.424,
+        "ewmM": -0.37,
+        "gp": 10
+      },
+      "sassuolo": {
+        "srs": -0.715,
+        "form10": 0.403,
+        "ewmM": -0.41,
+        "gp": 11
+      },
+      "ac milan": {
+        "srs": 0.514,
+        "form10": 0.767,
+        "ewmM": 0.79,
+        "gp": 11
+      },
+      "real betis": {
+        "srs": 0.119,
+        "form10": 0.49,
+        "ewmM": 0.08,
+        "gp": 10
+      },
+      "osasuna": {
+        "srs": -0.399,
+        "form10": 0.382,
+        "ewmM": -0.81,
+        "gp": 10
+      },
+      "cagliari": {
+        "srs": -0.66,
+        "form10": 0.162,
+        "ewmM": -1.07,
+        "gp": 11
+      },
+      "juventus": {
+        "srs": 0.286,
+        "form10": 0.582,
+        "ewmM": 0.86,
+        "gp": 11
+      },
+      "troyes": {
+        "srs": -0.16,
+        "form10": 0.439,
+        "ewmM": -0.31,
+        "gp": 9
+      },
+      "marseille": {
+        "srs": 0.728,
+        "form10": 0.88,
+        "ewmM": 1.2,
+        "gp": 9
+      },
+      "racing santander": {
+        "srs": -0.342,
+        "form10": 0.456,
+        "ewmM": -0.58,
+        "gp": 10
+      },
+      "valencia": {
+        "srs": -0.032,
+        "form10": 0.487,
+        "ewmM": -0.11,
+        "gp": 10
+      },
+      "atalanta": {
+        "srs": 0.169,
+        "form10": 0.621,
+        "ewmM": 0.38,
+        "gp": 11
+      },
+      "venezia": {
+        "srs": -0.476,
+        "form10": 0.398,
+        "ewmM": -0.58,
+        "gp": 11
+      },
+      "torino": {
+        "srs": -0.044,
+        "form10": 0.469,
+        "ewmM": -0.1,
+        "gp": 11
+      },
+      "udinese": {
+        "srs": -0.756,
+        "form10": 0.38,
+        "ewmM": -0.63,
+        "gp": 11
+      },
+      "coventry city": {
+        "srs": -0.637,
+        "form10": 0.253,
+        "ewmM": -1.37,
+        "gp": 13
+      },
+      "newcastle united": {
+        "srs": 0.052,
+        "form10": 0.552,
+        "ewmM": 0.53,
+        "gp": 13
+      },
+      "levante": {
+        "srs": -0.44,
+        "form10": 0.242,
+        "ewmM": -0.65,
+        "gp": 11
+      },
+      "sevilla": {
+        "srs": 0.27,
+        "form10": 0.687,
+        "ewmM": 1.15,
+        "gp": 10
+      },
+      "athletic club": {
+        "srs": 0.32,
+        "form10": 0.702,
+        "ewmM": 0.83,
+        "gp": 11
+      },
+      "rayo vallecano": {
+        "srs": -0.488,
+        "form10": 0.48,
+        "ewmM": -0.59,
+        "gp": 10
       }
     }
   }
