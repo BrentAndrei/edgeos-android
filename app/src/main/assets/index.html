@@ -351,12 +351,19 @@
             <input id="maxStreakInput" type="number" min="2" max="10" step="1" value="3" class="w-full bg-black border border-white/15 rounded-xl px-2.5 py-1.5 text-xs text-white font-mono-num" />
           </div>
         </div>
-        <div class="grid grid-cols-3 gap-2 pt-1 border-t border-white/10">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 border-t border-white/10">
           <div>
             <label for="currencySelect" class="block text-[10px] font-bold text-cyan-300 mb-1">Currency</label>
             <select id="currencySelect" class="w-full bg-black border border-white/15 rounded-xl px-2 py-1.5 text-xs text-white">
               <option value="PHP" selected>&#8369; PHP</option>
               <option value="USD">$ USD</option>
+            </select>
+          </div>
+          <div>
+            <label for="oddsFormatSelect" class="block text-[10px] font-bold text-emerald-300 mb-1">Odds Format</label>
+            <select id="oddsFormatSelect" class="w-full bg-black border border-white/15 rounded-xl px-2 py-1.5 text-xs text-white">
+              <option value="DEC" selected>Decimal (1.85)</option>
+              <option value="US">American (+110)</option>
             </select>
           </div>
           <div>
@@ -830,6 +837,7 @@
         ensembleMode: readStore('edgeos_ensemble_mode_v41', 'sharp'), // 'sharp' | 'pure'
         bankroll: readStore('edgeos_bankroll', 1000),
         currency: readStore('edgeos_currency', 'PHP'), // 'PHP' | 'USD'
+        oddsFormat: readStore('edgeos_odds_format', 'DEC'), // 'DEC' | 'US'
         tzMode: readStore('edgeos_tz_mode', 'PHT'), // 'PHT' | 'LOCAL'
         betMode: readStore('edgeos_bet_mode', 'PAPER'), // 'PAPER' | 'REAL'
         wallets: readStore('edgeos_wallets_v7', [
@@ -2326,7 +2334,13 @@
               steamA: parsedOdds ? parsedOdds.steamA : 0,
               spread: parsedOdds ? parsedOdds.spread : null,
               overUnder: parsedOdds ? parsedOdds.overUnder : null,
-              oddsBook: parsedOdds ? parsedOdds.book : ''
+              oddsBook: parsedOdds ? parsedOdds.book : '',
+              bookOdds: (parsedOdds && parsedOdds.rawMarketA > 0.01 && parsedOdds.rawMarketB > 0.01) ? [{
+                book: parsedOdds.book || 'DraftKings',
+                decA: Math.round((1 / parsedOdds.rawMarketA) * 100) / 100,
+                decB: Math.round((1 / parsedOdds.rawMarketB) * 100) / 100,
+                decDraw: (parsedOdds.rawMarketDraw && parsedOdds.rawMarketDraw > 0.01) ? (Math.round((1 / parsedOdds.rawMarketDraw) * 100) / 100) : null
+              }] : []
             });
           }
           state.feedHealth[key] = { ok: true, count: out.length, msg: out.length + ' active/upcoming' };
@@ -2566,6 +2580,12 @@
                 rawMarketA: parsed.rawMarketA,
                 rawMarketB: parsed.rawMarketB,
                 oddsBook: 'Polymarket',
+                bookOdds: [{
+                  book: 'Polymarket',
+                  decA: Math.round((1 / parsed.rawMarketA) * 100) / 100,
+                  decB: Math.round((1 / parsed.rawMarketB) * 100) / 100,
+                  decDraw: null
+                }],
                 volume: Number(ev.volume || 0)
               };
               if (isSport) sportsOut.push(obj);
@@ -2846,11 +2866,25 @@
                 let bookA = sm.oddsBook || 'Book A', bookB = sm.oddsBook || 'Book B';
                 found.bookmakers.forEach(bm => {
                   const mk = bm.markets && bm.markets.find(x => x.key === 'h2h');
-                  if (!mk || !mk.outcomes || mk.outcomes.length !== 2) return;
+                  if (!mk || !mk.outcomes || mk.outcomes.length < 2) return;
                   const oh = mk.outcomes.find(o => o.name === found.home_team);
                   const oa = mk.outcomes.find(o => o.name === found.away_team);
-                  if (oh && oh.price > bestDecA) { bestDecA = oh.price; bookA = bm.title; }
-                  if (oa && oa.price > bestDecB) { bestDecB = oa.price; bookB = bm.title; }
+                  const od = mk.outcomes.find(o => String(o.name || '').toLowerCase() === 'draw');
+                  if (oh && oa && oh.price > 1.01 && oa.price > 1.01) {
+                    if (!Array.isArray(sm.bookOdds)) sm.bookOdds = [];
+                    if (!sm.bookOdds.some(x => x.book === bm.title)) {
+                      sm.bookOdds.push({
+                        book: bm.title,
+                        decA: Math.round(oh.price * 100) / 100,
+                        decB: Math.round(oa.price * 100) / 100,
+                        decDraw: (od && od.price > 1.01) ? (Math.round(od.price * 100) / 100) : null
+                      });
+                    }
+                  }
+                  if (mk.outcomes.length === 2) {
+                    if (oh && oh.price > bestDecA) { bestDecA = oh.price; bookA = bm.title; }
+                    if (oa && oa.price > bestDecB) { bestDecB = oa.price; bookB = bm.title; }
+                  }
                 });
                 if (bestDecA > 1.01 && bestDecB > 1.01 && bookA !== bookB) {
                   const arb = window.EdgeOSSportsQuant.calcArbitrage(bestDecA, bestDecB, 100);
@@ -3034,6 +3068,17 @@
               const sameOrder = namesRoughlyMatch(hit.teamA, pm.teamA);
               const pmA = sameOrder ? pm.rawMarketA : pm.rawMarketB;
               const pmB = sameOrder ? pm.rawMarketB : pm.rawMarketA;
+              if (pmA > 0.02 && pmB > 0.02) {
+                if (!Array.isArray(hit.bookOdds)) hit.bookOdds = [];
+                if (!hit.bookOdds.some(x => x.book === 'Polymarket')) {
+                  hit.bookOdds.push({
+                    book: 'Polymarket',
+                    decA: Math.round((1 / pmA) * 100) / 100,
+                    decB: Math.round((1 / pmB) * 100) / 100,
+                    decDraw: null
+                  });
+                }
+              }
               if (!hit.rawMarketA || !hit.rawMarketB) {
                 hit.rawMarketA = pmA;
                 hit.rawMarketB = pmB;
@@ -3159,6 +3204,16 @@
 
       function curSym() {
         return state.currency === 'PHP' ? '\u20B1' : '$';
+      }
+
+      function fmtOdds(dec) {
+        const d = Number(dec);
+        if (!isFinite(d) || d <= 1.005) return '—';
+        if (state.oddsFormat === 'US') {
+          if (d >= 2.0) return '+' + Math.round((d - 1) * 100);
+          return '-' + Math.round(100 / (d - 1));
+        }
+        return d.toFixed(2);
       }
 
       function oddsHistKey(m) {
@@ -3596,6 +3651,48 @@
           const scoreDisplayB = isSports ? (m.scoreB || 0) : (m.bo === 1 && m.scoreB !== undefined ? m.scoreB : (m.seriesB || 0));
           const isTracked = state.picks.some(p => p.matchId === m.id && p.result === 'OPEN');
 
+          // Live Sportsbook Odds & Multi-Book Comparison (v7.5)
+          const rawBooks = Array.isArray(m.bookOdds) && m.bookOdds.length
+            ? m.bookOdds.slice()
+            : ((m.rawMarketA > 0.01 && m.rawMarketB > 0.01) ? [{
+                book: m.oddsBook || 'Market',
+                decA: Math.round((1 / m.rawMarketA) * 100) / 100,
+                decB: Math.round((1 / m.rawMarketB) * 100) / 100,
+                decDraw: (m.rawMarketDraw && m.rawMarketDraw > 0.01) ? (Math.round((1 / m.rawMarketDraw) * 100) / 100) : null
+              }] : []);
+          let liveDecA = null, liveDecB = null, bestBookA = '', bestBookB = '';
+          rawBooks.forEach(b => {
+            if (b.decA > (liveDecA || 0)) { liveDecA = b.decA; bestBookA = b.book; }
+            if (b.decB > (liveDecB || 0)) { liveDecB = b.decB; bestBookB = b.book; }
+          });
+          const fairDecA = 1 / Math.max(0.02, Math.min(0.98, ev.finalPA || 0.5));
+          const fairDecB = 1 / Math.max(0.02, Math.min(0.98, 1 - (ev.finalPA || 0.5) - (ev.drawP || 0)));
+          const pickBookDec = ev.pickIsA ? liveDecA : liveDecB;
+          const pickBookName = ev.pickIsA ? bestBookA : bestBookB;
+          const pickFairDec = 1 / Math.max(0.02, Math.min(0.98, ev.pickProb || 0.5));
+          const oddsPillA = liveDecA
+            ? '<span class="px-2 py-0.5 rounded-lg text-[11px] font-black font-mono-num ' + (ev.pickIsA ? 'bg-emerald-500/20 border border-emerald-400/45 text-emerald-200' : 'bg-white/5 border border-white/15 text-gray-200') + '">' + fmtOdds(liveDecA) + '</span>'
+            : '<span class="px-1.5 py-0.5 rounded-lg text-[10px] font-bold font-mono-num bg-white/[0.04] border border-white/10 text-gray-400">Fair ' + fmtOdds(fairDecA) + '</span>';
+          const oddsPillB = liveDecB
+            ? '<span class="px-2 py-0.5 rounded-lg text-[11px] font-black font-mono-num ' + (!ev.pickIsA ? 'bg-emerald-500/20 border border-emerald-400/45 text-emerald-200' : 'bg-white/5 border border-white/15 text-gray-200') + '">' + fmtOdds(liveDecB) + '</span>'
+            : '<span class="px-1.5 py-0.5 rounded-lg text-[10px] font-bold font-mono-num bg-white/[0.04] border border-white/10 text-gray-400">Fair ' + fmtOdds(fairDecB) + '</span>';
+          const bookStripHtml = rawBooks.length ? (
+            '<div class="flex flex-wrap items-center gap-1.5 pt-1 text-[10px]">' +
+              '<span class="text-gray-500 font-bold uppercase tracking-wider">Odds:</span>' +
+              rawBooks.slice(0, 4).map(b => (
+                '<span class="px-2 py-0.5 rounded-lg bg-black/70 border border-white/10 font-mono-num text-gray-300">' +
+                  '<span class="text-gray-400">' + esc(b.book) + '</span> ' +
+                  '<strong class="' + (b.decA >= (liveDecA || 0) ? 'text-emerald-300' : 'text-white') + '">' + fmtOdds(b.decA) + '</strong>' +
+                  (b.decDraw ? (' / <span class="text-amber-300">' + fmtOdds(b.decDraw) + '</span>') : '') +
+                  ' / <strong class="' + (b.decB >= (liveDecB || 0) ? 'text-emerald-300' : 'text-white') + '">' + fmtOdds(b.decB) + '</strong>' +
+                '</span>'
+              )).join('') +
+            '</div>'
+          ) : '';
+          const pickOddsSubHtml = pickBookDec
+            ? ('<div class="text-[10px] font-mono-num text-cyan-200 mt-0.5">Book: <strong>' + fmtOdds(pickBookDec) + '</strong> (' + esc(pickBookName) + ') · ' + curSym() + '100 &rarr; ' + curSym() + Math.round(100 * pickBookDec) + ' · Min Fair ' + fmtOdds(pickFairDec) + '</div>')
+            : ('<div class="text-[10px] font-mono-num text-gray-300 mt-0.5">Bet only if your app &ge; <strong>' + fmtOdds(pickFairDec) + '</strong> (' + curSym() + '100 &rarr; ' + curSym() + Math.round(100 * pickFairDec) + '+)</div>');
+
           return (
             '<article class="card-surface rounded-3xl p-3.5 space-y-3">' +
               // Top meta row
@@ -3614,14 +3711,15 @@
                 '<span class="text-gray-400 font-mono-num shrink-0">' + esc(m.statusText) + '</span>' +
               '</div>' +
 
-              // Scoreboard & Exact Team Names
+              // Scoreboard, Live Bet Odds & Exact Team Names
               '<div class="space-y-2">' +
                 '<div class="flex items-center justify-between gap-2">' +
                   '<div class="min-w-0">' +
                     '<div class="text-sm font-black text-white truncate">' + esc(m.teamA) + (ev.pickIsA ? ' <span class="text-[10px] font-black ' + accentText + '">&#9733; PICK</span>' : '') + '</div>' +
                     (m.recordA ? '<div class="text-[11px] text-gray-400 font-mono-num">Record: ' + esc(m.recordA) + (m.formA ? ' · ' + esc(m.formA) : '') + '</div>' : (m.rankA ? '<div class="text-[11px] text-gray-400 font-mono-num">Rank #' + m.rankA + '</div>' : '')) +
                   '</div>' +
-                  '<div class="flex items-center gap-2 shrink-0">' +
+                  '<div class="flex items-center gap-1.5 shrink-0">' +
+                    oddsPillA +
                     '<span class="text-xs font-bold font-mono-num ' + (ev.pickIsA ? accentText : 'text-gray-400') + '">' + pctA.toFixed(1) + '%</span>' +
                     '<span class="w-9 h-8 rounded-xl bg-black border border-white/10 flex items-center justify-center text-sm font-black font-mono-num text-white">' + scoreDisplayA + '</span>' +
                   '</div>' +
@@ -3632,7 +3730,8 @@
                     '<div class="text-sm font-black text-white truncate">' + esc(m.teamB) + (!ev.pickIsA ? ' <span class="text-[10px] font-black ' + accentText + '">&#9733; PICK</span>' : '') + '</div>' +
                     (m.recordB ? '<div class="text-[11px] text-gray-400 font-mono-num">Record: ' + esc(m.recordB) + (m.formB ? ' · ' + esc(m.formB) : '') + '</div>' : (m.rankB ? '<div class="text-[11px] text-gray-400 font-mono-num">Rank #' + m.rankB + '</div>' : '')) +
                   '</div>' +
-                  '<div class="flex items-center gap-2 shrink-0">' +
+                  '<div class="flex items-center gap-1.5 shrink-0">' +
+                    oddsPillB +
                     '<span class="text-xs font-bold font-mono-num ' + (!ev.pickIsA ? accentText : 'text-gray-400') + '">' + pctB.toFixed(1) + '%</span>' +
                     '<span class="w-9 h-8 rounded-xl bg-black border border-white/10 flex items-center justify-center text-sm font-black font-mono-num text-white">' + scoreDisplayB + '</span>' +
                   '</div>' +
@@ -3643,6 +3742,7 @@
                   '<div class="h-full ' + barFill + '" style="width:' + Math.max(4, Math.min(96, pctA)) + '%"></div>' +
                   (drawPct >= 1 ? '<div class="h-full bg-amber-400/70" style="width:' + Math.max(2, Math.min(40, drawPct)) + '%"></div>' : '') +
                 '</div>' +
+                bookStripHtml +
                 (infoPills.length ? '<div class="flex flex-wrap gap-1.5 text-[10px] pt-0.5">' + infoPills.join('') + '</div>' : '') +
               '</div>' +
 
@@ -3681,7 +3781,7 @@
                 '</div>'
               ) : '')) +
 
-              // Crystal-Clear Winner Prediction Banner (Exact Team Name + Confidence Tier + Margin)
+              // Crystal-Clear Winner Prediction Banner (Exact Team Name + Confidence Tier + Live Odds & Payout)
               '<div class="rounded-2xl p-3 border ' + accentBg + ' flex items-center justify-between gap-2">' +
                 '<div class="min-w-0">' +
                   '<div class="flex items-center gap-1.5">' +
@@ -3691,6 +3791,7 @@
                     (ev.projMargin !== null && ev.projMargin !== undefined ? '<span class="text-[10px] font-mono-num text-gray-400">· Proj ' + (Math.abs(ev.projMargin).toFixed(1)) + ' pts</span>' : '') +
                   '</div>' +
                   '<div class="text-sm font-black text-white truncate mt-0.5">WINNER: ' + esc(ev.pickTeam) + ' (' + pickPctStr + ')</div>' +
+                  pickOddsSubHtml +
                   (ev.betReason && ev.betTier !== 'TRAP' ? '<div class="text-[10px] font-bold text-emerald-300/90 truncate mt-0.5">' + esc(ev.betReason) + '</div>' : '') +
                 '</div>' +
                 '<div class="shrink-0">' + edgeBadge + '</div>' +
@@ -4142,6 +4243,8 @@
         if (msEl) msEl.value = state.maxLossStreak;
         const curEl = document.getElementById('currencySelect');
         if (curEl) curEl.value = state.currency;
+        const ofEl = document.getElementById('oddsFormatSelect');
+        if (ofEl) ofEl.value = state.oddsFormat || 'DEC';
         const tzEl = document.getElementById('tzModeSelect');
         if (tzEl) tzEl.value = state.tzMode;
         const bmEl = document.getElementById('betModeSelect');
@@ -4728,6 +4831,13 @@
         state.currency = e.target.value === 'USD' ? 'USD' : 'PHP';
         writeStore('edgeos_currency', state.currency);
         showToast('Currency set to ' + (state.currency === 'PHP' ? '\u20B1 PHP' : '$ USD'));
+        renderAll();
+      });
+      const ofSel = document.getElementById('oddsFormatSelect');
+      if (ofSel) ofSel.addEventListener('change', function(e) {
+        state.oddsFormat = e.target.value === 'US' ? 'US' : 'DEC';
+        writeStore('edgeos_odds_format', state.oddsFormat);
+        showToast('Odds format set to ' + (state.oddsFormat === 'US' ? 'American (+110 / -150)' : 'Decimal (1.85)'));
         renderAll();
       });
       const tzSel = document.getElementById('tzModeSelect');

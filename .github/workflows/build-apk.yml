@@ -22,20 +22,20 @@ jobs:
       - name: Build EdgeOS Debug APK
         run: gradle assembleDebug --no-daemon
       - name: Copy Named APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk EdgeOS-v7.4-SharpPH-debug.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk EdgeOS-v7.5-SharpPH-debug.apk
       - name: Upload EdgeOS APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: EdgeOS-v7.4-SharpPH-APK
-          path: EdgeOS-v7.4-SharpPH-debug.apk
-      - name: Attach APK to v7.4 GitHub Release
+          name: EdgeOS-v7.5-SharpPH-APK
+          path: EdgeOS-v7.5-SharpPH-debug.apk
+      - name: Attach APK to v7.5 GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v7.4 >/dev/null 2>&1; then
-            gh release upload v7.4 EdgeOS-v7.4-SharpPH-debug.apk --clobber
+          if gh release view v7.5 >/dev/null 2>&1; then
+            gh release upload v7.5 EdgeOS-v7.5-SharpPH-debug.apk --clobber
           else
-            gh release create v7.4 EdgeOS-v7.4-SharpPH-debug.apk \
-              --title "EdgeOS v7.4 — OTA Auto-Updating ML Brain, By-League Leak Detector & Faster Clean Sync" \
-              --notes "EdgeOS v7.4 — Over-the-Air (OTA) auto-sync for weekly retrained ML weights & Dota 2 hero counter matrix (self-updates with zero APK reinstalls, bundled with Dec 28 retrained 3,989-game weights), By-League Profit & CLV Leak Detector in Picks tab (flags EDGE vs LEAK · PAUSE per league), removes dead Cloudflare-403 BO3.gg calls for faster sync, and consolidates duplicate GitHub alert workflows."
+            gh release create v7.5 EdgeOS-v7.5-SharpPH-debug.apk \
+              --title "EdgeOS v7.5 — Live Bet Odds Board, Multi-Book Strip & Payout Preview" \
+              --notes "EdgeOS v7.5 — Shows live sportsbook odds pills (Decimal 1.85 default for PH / switchable to American +110) directly next to every team on every card, multi-book odds comparison strip (DraftKings, Polymarket, plus Pinnacle/1xBet/Betway/etc. with Odds API key), and instant ₱100 payout + Min Fair Odds preview so you never have to jump back and forth to your betting app."
           fi
