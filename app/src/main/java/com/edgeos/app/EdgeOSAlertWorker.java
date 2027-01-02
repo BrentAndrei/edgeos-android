@@ -82,7 +82,15 @@ public class EdgeOSAlertWorker extends Worker {
         GLICKO_DB.put("DOTA2:parivision", new double[]{1720, 55});
         GLICKO_DB.put("DOTA2:natus vincere", new double[]{1670, 62});
         GLICKO_DB.put("MLBB:onic ph", new double[]{1775, 48});
-        GLICKO_DB.put("MLBB:aurora gaming ph", new double[]{1785, 45});
+        GLICKO_DB.put("MLBB:aurora gaming ph", new double[]{1790, 44});
+        GLICKO_DB.put("MLBB:team spirit", new double[]{1780, 45});
+        GLICKO_DB.put("MLBB:selangor red giants", new double[]{1770, 46});
+        GLICKO_DB.put("MLBB:team falcons ph", new double[]{1768, 46});
+        GLICKO_DB.put("MLBB:bigetron by vitality", new double[]{1752, 48});
+        GLICKO_DB.put("MLBB:natus vincere", new double[]{1742, 50});
+        GLICKO_DB.put("MLBB:team yandex", new double[]{1728, 52});
+        GLICKO_DB.put("MLBB:falcon esports", new double[]{1722, 52});
+        GLICKO_DB.put("MLBB:fut esports", new double[]{1695, 54});
     }
 
     public EdgeOSAlertWorker(@NonNull Context context, @NonNull WorkerParameters params) {
@@ -524,6 +532,7 @@ public class EdgeOSAlertWorker extends Worker {
     private void checkPolymarketEsports(SharedPreferences sp, Map<String, double[]> dynamicElo, boolean allowEdge) {
         if (!allowEdge) return;
         String[] urls = {
+            "https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=mobile-legends-bang-bang&limit=30&order=volume24hr&ascending=false",
             "https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=dota-2&limit=25&order=volume24hr&ascending=false",
             "https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=counter-strike-2&limit=25&order=volume24hr&ascending=false",
             "https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=valorant&limit=20&order=volume24hr&ascending=false",
@@ -538,7 +547,7 @@ public class EdgeOSAlertWorker extends Worker {
                     JSONObject ev = events.getJSONObject(i);
                     String title = ev.optString("title", "").toLowerCase(Locale.US);
                     if (title.contains("more markets")) continue;
-                    String scope = url.contains("dota-2") ? "DOTA2" : (url.contains("counter-strike-2") ? "CS2" : (url.contains("valorant") ? "VALORANT" : "R6"));
+                    String scope = url.contains("mobile-legends") ? "MLBB" : (url.contains("dota-2") ? "DOTA2" : (url.contains("counter-strike-2") ? "CS2" : (url.contains("valorant") ? "VALORANT" : "R6")));
                     JSONArray markets = ev.optJSONArray("markets");
                     if (markets == null || markets.length() == 0) continue;
                     JSONObject mkt = markets.getJSONObject(0);

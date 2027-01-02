@@ -998,7 +998,7 @@
     const hasStandings = Boolean(ev && ev.hasStandings);
     const hasSrs = Boolean(ev && ev.hasTrainedSrs);
     const hasIntel = Boolean(intel && (intel.predictor || (intel.injuries && (intel.injuries.home || intel.injuries.away))));
-    const isEsports = Boolean(m && m.sport === 'ESPORTS');
+    const isEsports = Boolean(m && (m.sport === 'ESPORTS' || m.category === 'esports' || m.category === 'lol'));
 
     if (isEsports) {
       if (ev && (ev.hasLiveTelemetry || ev.hasProHistory || ev.isLive)) {

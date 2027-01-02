@@ -10,8 +10,8 @@ android {
         applicationId "com.edgeos.app"
         minSdk 24
         targetSdk 34
-        versionCode 17
-        versionName "8.0"
+        versionCode 18
+        versionName "8.1"
     }
 
     buildTypes {

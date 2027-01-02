@@ -1610,10 +1610,38 @@
         'og': [1625, 66], 'nigma galaxy': [1615, 68], 'talon esports': [1635, 65], 'heroic dota': [1650, 64]
       };
 
-      function baseLookupGlicko(teamName) {
+      const GLICKO_MLBB = {
+        'aurora gaming ph': [1790, 44], 'aurora ph': [1790, 44], 'rora': [1790, 44],
+        'team spirit': [1780, 45], 'selangor red giants': [1770, 46], 'srg': [1770, 46],
+        'team falcons ph': [1768, 46], 'onic ph': [1775, 48], 'fnatic onic': [1765, 50],
+        'team liquid ph': [1760, 50], 'team liquid id': [1755, 50], 'falcons ap.bren': [1755, 50],
+        'bigetron by vitality': [1752, 48], 'btr': [1752, 48], 'natus vincere': [1742, 50], 'navi': [1742, 50],
+        'team yandex': [1728, 52], 'falcon esports': [1722, 52], 'aurora gaming türkiye': [1718, 54],
+        'aurora gaming turkiye': [1718, 54], 'aurora tr': [1718, 54], 'fut esports': [1695, 54],
+        'team falcons': [1685, 56], 'aurevia team': [1675, 58], 'team rey': [1668, 58],
+        'the mongolz': [1655, 60], 'vigor apex': [1652, 60], 'dreammax': [1625, 64],
+        'rrq hoshi': [1735, 52], 'saigon phantom': [1675, 58], 'titan esports club': [1655, 60],
+        'guangzhou gaming': [1630, 64], 'lyon': [1615, 66], 'leon esports': [1698, 54],
+        'bigetron alpha': [1705, 56], 'evos': [1685, 58], 'geek fam': [1695, 58], 'nip flash': [1690, 58]
+      };
+
+      function baseLookupGlicko(teamName, game) {
         const key = (teamName || '').toLowerCase().trim();
-        if (GLICKO_DB[key]) return { r: GLICKO_DB[key][0], rd: GLICKO_DB[key][1], known: true, matchedKey: key };
+        const gUp = String(game || '').toUpperCase();
         const EQ = window.EdgeOSEsportsQuant;
+        if (gUp === 'MLBB') {
+          if (GLICKO_MLBB[key]) return { r: GLICKO_MLBB[key][0], rd: GLICKO_MLBB[key][1], known: true, matchedKey: key };
+          if (key.length >= 4) {
+            for (const k in GLICKO_MLBB) {
+              if (k.length < 4) continue;
+              if (EQ && EQ.isSubRosterMismatch && EQ.isSubRosterMismatch(key, k)) continue;
+              if (key.includes(k) || k.includes(key)) {
+                return { r: GLICKO_MLBB[k][0], rd: GLICKO_MLBB[k][1], known: true, matchedKey: k };
+              }
+            }
+          }
+        }
+        if (GLICKO_DB[key]) return { r: GLICKO_DB[key][0], rd: GLICKO_DB[key][1], known: true, matchedKey: key };
         if (key.length >= 4) {
           for (const k in GLICKO_DB) {
             if (k.length < 4) continue;
@@ -1628,7 +1656,7 @@
 
       function lookupGlicko(teamName, game) {
         if (window.EdgeOSEsportsQuant) {
-          return window.EdgeOSEsportsQuant.getDynamicOrBase(teamName, baseLookupGlicko, game);
+          return window.EdgeOSEsportsQuant.getDynamicOrBase(teamName, function(n) { return baseLookupGlicko(n, game); }, game);
         }
         return baseLookupGlicko(teamName, game);
       }
@@ -1760,6 +1788,7 @@
           detail: liveNote + ' (Bo' + bo + ', Glicko ' + gA.r + ' vs ' + gB.r + ')',
           gA: gA,
           gB: gB,
+          knownPro: Boolean(gA.known || gB.known || gA.dynamic || gB.dynamic),
           draftInfo: draftInfo,
           mapInfo: liveTac ? { summary: liveTac.summary, edgePct: (liveTac.liveMapP - 0.5) * 100 } : mapInfo
         };
@@ -2225,7 +2254,7 @@
           stake: kelly.stake, ciHalf: ciHalf, formulaLabel: liveNote, draftInfo: draftInfo,
           isLive: Boolean(m.isLive),
           hasLiveTelemetry: Boolean(liveSt.mins > 0),
-          hasProHistory: Boolean(gA.dynamic || gB.dynamic || m.rankA || m.rankB),
+          hasProHistory: Boolean(gA.known || gB.known || gA.dynamic || gB.dynamic || m.rankA || m.rankB),
           trapWarning: null, outlierWarning: null, betTier: 'STANDARD', betScore: 0, betReason: ''
         };
         return applyRiskShieldToEval(evObj, m, null);
@@ -2266,7 +2295,7 @@
           draftInfo: sim.draftInfo || null,
           isLive: Boolean(m.isLive),
           hasLiveTelemetry: Boolean(m.isLive && (m.goldAdv !== undefined || m.liveGoldDiff !== undefined)),
-          hasProHistory: Boolean(m.rankA || m.rankB || (sim.detail && sim.detail.indexOf('Live Glicko') !== -1)),
+          hasProHistory: Boolean(sim.knownPro || m.rankA || m.rankB || (sim.detail && sim.detail.indexOf('Live Glicko') !== -1)),
           trapWarning: null, outlierWarning: null, betTier: 'STANDARD', betScore: 0, betReason: ''
         };
         return applyRiskShieldToEval(evObj, m, null);
@@ -2481,6 +2510,7 @@
           const data = await fetchWithTimeout('https://site.api.espn.com/apis/site/v2/sports/' + path, 8000);
           const events = (data && data.events) ? data.events : [];
           const out = [];
+          const nowMs = Date.now();
           events.forEach(function (ev) {
             const groups = Array.isArray(ev.groupings) ? ev.groupings : [];
             groups.forEach(function (g) {
@@ -2491,8 +2521,15 @@
                 const c = comp.competitors || [];
                 if (c.length < 2) return;
                 const p0 = c[0], p1 = c[1];
-                const n0 = (p0.athlete && p0.athlete.displayName) || (p0.roster && p0.roster.displayName) || 'Player A';
-                const n1 = (p1.athlete && p1.athlete.displayName) || (p1.roster && p1.roster.displayName) || 'Player B';
+                const n0 = String((p0.athlete && p0.athlete.displayName) || (p0.roster && p0.roster.displayName) || '').trim();
+                const n1 = String((p1.athlete && p1.athlete.displayName) || (p1.roster && p1.roster.displayName) || '').trim();
+                // Skip TBD / bye / unpopulated draw slots (eliminates 400+ placeholder cards on phones)
+                if (!n0 || !n1 || /\bTBD\b/i.test(n0) || /\bTBD\b/i.test(n1) || /^player\s*[ab]$/i.test(n0) || /^player\s*[ab]$/i.test(n1)) return;
+                const startIso = comp.date || ev.date || null;
+                if (startIso && st !== 'in') {
+                  const dt = new Date(startIso).getTime();
+                  if (!isNaN(dt) && (dt < nowMs - 4 * 3600000 || dt > nowMs + 10 * 86400000)) return;
+                }
                 const sets0 = (p0.linescores || []).filter(function (ls) { return ls && ls.winner; }).length;
                 const sets1 = (p1.linescores || []).filter(function (ls) { return ls && ls.winner; }).length;
                 out.push({
@@ -2510,7 +2547,7 @@
                   bo: String(ev.name || '').match(/Wimbledon|US Open|French Open|Australian Open/i) && tour === 'ATP' ? 5 : 3,
                   isLive: st === 'in',
                   statusText: (st === 'in' ? 'LIVE Sets · ' : '') + tour,
-                  startTime: comp.date || ev.date || null,
+                  startTime: startIso,
                   remainFrac: st === 'in' ? 0.55 : 1.0,
                   rawMarketA: null,
                   rawMarketB: null
@@ -2518,8 +2555,13 @@
               });
             });
           });
-          state.feedHealth[key] = { ok: true, count: out.length, msg: out.length + ' active matches' };
-          return out;
+          out.sort(function (a, b) {
+            if (a.isLive !== b.isLive) return a.isLive ? -1 : 1;
+            return new Date(a.startTime || 0) - new Date(b.startTime || 0);
+          });
+          const trimmed = out.slice(0, 35);
+          state.feedHealth[key] = { ok: true, count: trimmed.length, msg: trimmed.length + ' active matches' };
+          return trimmed;
         } catch (e) {
           state.feedHealth[key] = { ok: false, count: 0, msg: 'Blocked or offline' };
           return [];
@@ -2544,7 +2586,7 @@
         if ((tA.toLowerCase() === 'yes' && tB.toLowerCase() === 'no') || (tA.toLowerCase() === 'no' && tB.toLowerCase() === 'yes')) {
           const vsMatch = title.match(/([A-Za-z0-9 .\-']+?)\s+(?:vs\.?|v\.?)\s+([A-Za-z0-9 .\-']+)/i);
           if (vsMatch) {
-            tA = vsMatch[1].replace(/^Will\s+/i, '').replace(/^(Dota 2|Counter-Strike|VALORANT|Rainbow Six Siege|League of Legends|Big Bash League|Test Match|W\d+|M\d+):\s*/i, '').trim();
+            tA = vsMatch[1].replace(/^Will\s+/i, '').replace(/^(Mobile Legends Bang Bang|MLBB|Dota 2|Counter-Strike|VALORANT|Rainbow Six Siege|League of Legends|Honor of Kings|Big Bash League|Test Match|W\d+|M\d+):\s*/i, '').trim();
             tB = vsMatch[2].replace(/\s*\(BO\d\).*$/i, '').replace(/\?.*$/, '').trim();
           } else {
             return null;
@@ -2558,110 +2600,134 @@
       async function fetchPolymarketAllGames() {
         const key = 'Polymarket Markets';
         try {
-          const urls = [
-            'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=games&limit=50&order=volume24hr&ascending=false',
-            'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=games&limit=50&offset=50&order=volume24hr&ascending=false',
-            'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=nba&limit=25&order=volume24hr&ascending=false',
-            'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=nfl&limit=25&order=volume24hr&ascending=false',
-            'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=nhl&limit=25&order=volume24hr&ascending=false',
-            'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=cfb&limit=25&order=volume24hr&ascending=false',
-            'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=ncaab&limit=25&order=volume24hr&ascending=false',
-            'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=ufc&limit=20&order=volume24hr&ascending=false',
-            'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=tennis&limit=25&order=volume24hr&ascending=false',
-            'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=dota-2&limit=25&order=volume24hr&ascending=false',
-            'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=counter-strike-2&limit=25&order=volume24hr&ascending=false',
-            'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=valorant&limit=20&order=volume24hr&ascending=false',
-            'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=rainbow-six-siege&limit=20&order=volume24hr&ascending=false',
-            'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=esports&limit=25&order=volume24hr&ascending=false'
+          // v8.1 Phone-Speed Fix: use compact /markets?sports_market_types=moneyline (2.4 MB vs 110 MB!)
+          // plus dedicated lightweight esports tag endpoints (including mobile-legends-bang-bang for MLBB M8!)
+          const moneylineUrls = [
+            'https://gamma-api.polymarket.com/markets?active=true&closed=false&sports_market_types=moneyline&limit=100&offset=0&order=volume24hr&ascending=false',
+            'https://gamma-api.polymarket.com/markets?active=true&closed=false&sports_market_types=moneyline&limit=100&offset=100&order=volume24hr&ascending=false',
+            'https://gamma-api.polymarket.com/markets?active=true&closed=false&sports_market_types=moneyline&limit=100&offset=200&order=volume24hr&ascending=false'
           ];
-          const chunks = await Promise.all(urls.map(u => fetchWithTimeout(u, 8000).catch(() => [])));
+          const esportsEventUrls = [
+            'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=mobile-legends-bang-bang&limit=30&order=volume24hr&ascending=false',
+            'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=honor-of-kings&limit=25&order=volume24hr&ascending=false',
+            'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=dota-2&limit=25&order=volume24hr&ascending=false',
+            'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=counter-strike-2&limit=30&order=volume24hr&ascending=false',
+            'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=valorant&limit=20&order=volume24hr&ascending=false',
+            'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=league-of-legends&limit=25&order=volume24hr&ascending=false',
+            'https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=rainbow-six-siege&limit=20&order=volume24hr&ascending=false'
+          ];
+          const [mlChunks, espChunks] = await Promise.all([
+            Promise.all(moneylineUrls.map(u => fetchWithTimeout(u, 8000).catch(() => []))),
+            Promise.all(esportsEventUrls.map(u => fetchWithTimeout(u, 8000).catch(() => [])))
+          ]);
           const seen = new Set();
           const sportsOut = [];
           const esportsOut = [];
+          const propSkipRe = /\b(More Markets|Exact Score|Correct Score|Total Corners|Total Goals|Total Points|Total Maps|Total Rounds|Both Teams|Clean Sheet|Halftime|First Half|1st Half|Handicap|Spread|Over\/Under|O\/U|Draw No Bet|First Blood|Kills|Cards|Player Props?)\b/i;
 
-          chunks.forEach(data => {
+          function classifyPoly(title, slug, tagSlugs) {
+            const sl = String(slug || '').toLowerCase();
+            const low = (String(title || '') + ' ' + sl + ' ' + (tagSlugs || []).join(' ')).toLowerCase();
+            if (sl.startsWith('mlbb-') || low.includes('mobile legends') || low.includes('mobile-legends') || low.includes('mlbb') || /\bmpl\b/.test(low)) return { game: 'MLBB', isSport: false };
+            if (sl.startsWith('hok-') || low.includes('honor of kings') || low.includes('honor-of-kings')) return { game: 'HOK', isSport: false };
+            if (sl.startsWith('r6-') || low.includes('rainbow six') || (tagSlugs || []).includes('rainbow-six-siege')) return { game: 'R6', isSport: false };
+            if (sl.startsWith('rl-') || low.includes('rocket league') || (tagSlugs || []).includes('rocket-league')) return { game: 'RL', isSport: false };
+            if (sl.startsWith('cod-') || low.includes('call of duty') || (tagSlugs || []).includes('call-of-duty')) return { game: 'COD', isSport: false };
+            if (sl.startsWith('ow-') || low.includes('overwatch') || (tagSlugs || []).includes('overwatch')) return { game: 'OW', isSport: false };
+            if (sl.startsWith('val-') || sl.startsWith('valorant-') || low.includes('valorant') || /\bvct\b/.test(low)) return { game: 'VALORANT', isSport: false };
+            if (sl.startsWith('cs2-') || low.includes('counter-strike') || low.includes('cs2') || (tagSlugs || []).includes('counter-strike-2')) return { game: 'CS2', isSport: false };
+            if (sl.startsWith('lol-') || low.includes('league of legends') || /\b(lck|lpl|lec|lcs)\b/.test(low)) return { game: 'LOL', isSport: false };
+            if (sl.startsWith('dota2-') || low.includes('dota') || (tagSlugs || []).includes('dota-2')) return { game: 'DOTA2', isSport: false };
+            if (sl.startsWith('cric') || (tagSlugs || []).includes('cricket') || low.includes('cricket') || low.includes('big bash') || low.includes('test match')) return { game: 'CRICKET', isSport: true };
+            if (sl.startsWith('atp-') || sl.startsWith('wta-') || sl.startsWith('itf-') || (tagSlugs || []).includes('tennis') || /\b(atp|wta|m15|m25|w15|w25|challenger)\b/i.test(low)) return { game: 'TENNIS', isSport: true };
+            if (sl.startsWith('ufc-') || (tagSlugs || []).includes('ufc') || /\bufc\b/.test(low)) return { game: 'UFC', isSport: true };
+            if (sl.startsWith('nba-') || (tagSlugs || []).includes('nba')) return { game: 'NBA', isSport: true };
+            if (sl.startsWith('nfl-') || (tagSlugs || []).includes('nfl')) return { game: 'NFL', isSport: true };
+            if (sl.startsWith('cfb-') || sl.startsWith('ncaaf-') || (tagSlugs || []).includes('cfb') || (tagSlugs || []).includes('ncaaf')) return { game: 'NCAAF', isSport: true };
+            if (sl.startsWith('nhl-') || (tagSlugs || []).includes('nhl')) return { game: 'NHL', isSport: true };
+            if (sl.startsWith('cbb-') || sl.startsWith('ncaab-') || sl.startsWith('bk') || (tagSlugs || []).includes('basketball') || (tagSlugs || []).includes('ncaab')) return { game: 'BASKETBALL', isSport: true };
+            if (sl.startsWith('epl-') || sl.startsWith('lal-') || sl.startsWith('sea-') || sl.startsWith('bun-') || sl.startsWith('fl1-') || sl.startsWith('ucl-') || (tagSlugs || []).includes('soccer')) return { game: 'SOCCER', isSport: true };
+            return null;
+          }
+
+          function pushPolyItem(uid, title, slug, tagSlugs, mktObj, rawStart, isLiveFlag, isEnded, vol) {
+            if (!uid || seen.has(uid) || isEnded) return;
+            seen.add(uid);
+            if (!title || propSkipRe.test(title)) return;
+            const parsed = parsePolymarketMatchup(title, mktObj);
+            if (!parsed) return;
+            const cls = classifyPoly(title, slug, tagSlugs);
+            if (!cls) return;
+
+            let realStartIso = null;
+            if (rawStart) {
+              const normIso = String(rawStart).trim().replace(' ', 'T').replace(/\+00$/, 'Z');
+              const parsedMs = new Date(normIso).getTime();
+              if (!isNaN(parsedMs)) {
+                realStartIso = new Date(parsedMs).toISOString();
+                const diffMs = parsedMs - Date.now();
+                if ((!isLiveFlag && diffMs < -3 * 3600000) || diffMs > 14 * 86400000) return;
+              }
+            }
+            const lowTitle = String(title).toLowerCase();
+            const obj = {
+              id: 'poly_' + uid,
+              category: cls.isSport ? 'sports' : (cls.game === 'LOL' ? 'lol' : 'esports'),
+              league: cls.game,
+              source: 'Polymarket Live',
+              tournament: title,
+              teamA: parsed.teamA,
+              teamB: parsed.teamB,
+              scoreA: 0,
+              scoreB: 0,
+              seriesA: 0,
+              seriesB: 0,
+              bo: lowTitle.includes('bo5') ? 5 : (lowTitle.includes('bo1') ? 1 : 3),
+              isLive: Boolean(isLiveFlag),
+              statusText: isLiveFlag ? 'LIVE MARKET' : 'Live Odds',
+              startTime: realStartIso,
+              remainFrac: 1.0,
+              rawMarketA: parsed.rawMarketA,
+              rawMarketB: parsed.rawMarketB,
+              oddsBook: 'Polymarket',
+              bookOdds: [{
+                book: 'Polymarket',
+                decA: Math.round((1 / parsed.rawMarketA) * 100) / 100,
+                decB: Math.round((1 / parsed.rawMarketB) * 100) / 100,
+                decDraw: null
+              }],
+              volume: Number(vol || 0)
+            };
+            if (cls.isSport) sportsOut.push(obj);
+            else esportsOut.push(obj);
+          }
+
+          // 1) Process compact esports events first (MLBB M8, HoK, Dota 2, CS2, VAL, LoL, R6)
+          espChunks.forEach(data => {
             if (!Array.isArray(data)) return;
             data.forEach(ev => {
-              if (!ev || seen.has(ev.id)) return;
-              seen.add(ev.id);
-              const title = String(ev.title || '');
-              // Skip derivative prop/totals/corners/exact-score markets (keep clean H2H match winners only)
-              if (/\b(More Markets|Exact Score|Correct Score|Total Corners|Total Goals|Total Points|Total Maps|Total Rounds|Both Teams|Clean Sheet|Halftime|First Half|1st Half|Handicap|Spread|Over\/Under|O\/U|Draw No Bet|First Blood|Kills|Cards|Player Props?)\b/i.test(title)) return;
+              if (!ev) return;
               const mkts = ev.markets || [];
               if (!mkts.length) return;
-              const parsed = parsePolymarketMatchup(title, mkts[0]);
-              if (!parsed) return;
-
               const tagSlugs = (ev.tags || []).map(t => String(t.slug || '').toLowerCase());
-              const low = (title + ' ' + tagSlugs.join(' ')).toLowerCase();
+              const rawStart = ev.startTime || (mkts[0] && mkts[0].gameStartTime) || ev.endDate || null;
+              pushPolyItem(String(ev.id), String(ev.title || ''), ev.slug, tagSlugs, mkts[0], rawStart, Boolean(ev.live), Boolean(ev.ended || ev.closed), ev.volume);
+            });
+          });
 
-              let game = null, isSport = false;
-              if (low.includes('mobile legends') || low.includes('mlbb') || low.includes('mpl')) game = 'MLBB';
-              else if (low.includes('honor of kings') || low.includes('hok')) game = 'HOK';
-              else if (low.includes('rainbow six') || low.includes('r6') || tagSlugs.includes('rainbow-six-siege')) game = 'R6';
-              else if (low.includes('rocket league') || tagSlugs.includes('rocket-league')) game = 'RL';
-              else if (low.includes('call of duty') || tagSlugs.includes('call-of-duty')) game = 'COD';
-              else if (low.includes('overwatch') || tagSlugs.includes('overwatch')) game = 'OW';
-              else if (low.includes('valorant') || low.includes('vct')) game = 'VALORANT';
-              else if (low.includes('counter-strike') || low.includes('cs2') || tagSlugs.includes('counter-strike-2')) game = 'CS2';
-              else if (low.includes('league of legends') || low.includes('lck') || low.includes('lpl') || low.includes('lec')) game = 'LOL';
-              else if (low.includes('dota') || tagSlugs.includes('dota-2')) game = 'DOTA2';
-              else if (tagSlugs.includes('cricket') || low.includes('cricket') || low.includes('big bash') || low.includes('test match')) { game = 'CRICKET'; isSport = true; }
-              else if (tagSlugs.includes('tennis') || /\b(atp|wta|m15|m25|w15|w25|challenger)\b/i.test(low)) { game = 'TENNIS'; isSport = true; }
-              else if (tagSlugs.includes('ufc') || low.includes('ufc')) { game = 'UFC'; isSport = true; }
-              else if (tagSlugs.includes('soccer') || /\b(fc|afc|united|city|la liga|serie a|bundesliga)\b/i.test(low)) { game = 'SOCCER'; isSport = true; }
-              else if (tagSlugs.includes('nba')) { game = 'NBA'; isSport = true; }
-              else if (tagSlugs.includes('nfl')) { game = 'NFL'; isSport = true; }
-              else if (tagSlugs.includes('cfb') || tagSlugs.includes('ncaaf')) { game = 'NCAAF'; isSport = true; }
-              else if (tagSlugs.includes('nhl')) { game = 'NHL'; isSport = true; }
-              else if (tagSlugs.includes('basketball') || tagSlugs.includes('ncaab')) { game = 'BASKETBALL'; isSport = true; }
-              else { return; }
-
-              // Resolve real match kickoff time (ev.startDate on Polymarket is market creation date, NOT game tip-off!)
-              if (ev.ended === true || ev.closed === true) return;
-              const rawGameStart = ev.startTime || (mkts[0] && mkts[0].gameStartTime) || ev.endDate || null;
-              let realStartIso = null;
-              if (rawGameStart) {
-                const normIso = String(rawGameStart).trim().replace(' ', 'T').replace(/\+00$/, 'Z');
-                const parsedMs = new Date(normIso).getTime();
-                if (!isNaN(parsedMs)) {
-                  realStartIso = new Date(parsedMs).toISOString();
-                  const diffMs = parsedMs - Date.now();
-                  // Drop stale games (>3h past tip-off unless live) and far-future >14d futures
-                  if ((!ev.live && diffMs < -3 * 3600000) || diffMs > 14 * 86400000) return;
-                }
-              }
-
-              const obj = {
-                id: 'poly_' + ev.id,
-                category: isSport ? 'sports' : (game === 'LOL' ? 'lol' : 'esports'),
-                league: game,
-                source: 'Polymarket Live',
-                tournament: title,
-                teamA: parsed.teamA,
-                teamB: parsed.teamB,
-                scoreA: 0,
-                scoreB: 0,
-                seriesA: 0,
-                seriesB: 0,
-                bo: low.includes('bo5') ? 5 : (low.includes('bo1') ? 1 : 3),
-                isLive: Boolean(ev.live),
-                statusText: ev.live ? 'LIVE MARKET' : 'Live Odds',
-                startTime: realStartIso,
-                remainFrac: 1.0,
-                rawMarketA: parsed.rawMarketA,
-                rawMarketB: parsed.rawMarketB,
-                oddsBook: 'Polymarket',
-                bookOdds: [{
-                  book: 'Polymarket',
-                  decA: Math.round((1 / parsed.rawMarketA) * 100) / 100,
-                  decB: Math.round((1 / parsed.rawMarketB) * 100) / 100,
-                  decDraw: null
-                }],
-                volume: Number(ev.volume || 0)
-              };
-              if (isSport) sportsOut.push(obj);
-              else esportsOut.push(obj);
+          // 2) Process compact sports/esports H2H moneyline markets (2.4 MB total)
+          mlChunks.forEach(data => {
+            if (!Array.isArray(data)) return;
+            data.forEach(mkt => {
+              if (!mkt || mkt.closed) return;
+              const ev0 = (Array.isArray(mkt.events) && mkt.events[0]) ? mkt.events[0] : null;
+              const uid = ev0 && ev0.id ? String(ev0.id) : ('m_' + String(mkt.id));
+              const title = String(mkt.question || (ev0 && ev0.title) || '');
+              const slug = String(mkt.slug || (ev0 && ev0.slug) || '');
+              const rawStart = mkt.gameStartTime || (ev0 && ev0.startTime) || mkt.endDate || null;
+              const isLiveFlag = Boolean(ev0 && ev0.live);
+              const isEnded = Boolean(mkt.closed || (ev0 && (ev0.ended || ev0.closed)));
+              pushPolyItem(uid, title, slug, [], mkt, rawStart, isLiveFlag, isEnded, mkt.volume24hr || mkt.volume);
             });
           });
 
@@ -2671,6 +2737,78 @@
         } catch (e) {
           state.feedHealth[key] = { ok: false, count: 0, msg: 'Blocked or offline' };
           return { sports: [], esports: [] };
+        }
+      }
+
+      async function fetchLiquipediaMlbb() {
+        const key = 'Liquipedia MLBB';
+        try {
+          const url = 'https://liquipedia.net/mobilelegends/api.php?action=parse&page=Liquipedia:Matches&prop=text&format=json&origin=*';
+          const data = await fetchWithTimeout(url, 8000);
+          const htmlText = data && data.parse && data.parse.text ? String(data.parse.text['*'] || '') : '';
+          if (!htmlText) {
+            state.feedHealth[key] = { ok: true, count: 0, msg: '0 upcoming MLBB' };
+            return [];
+          }
+          const cards = htmlText.split('class="match-ticker-card"');
+          const out = [];
+          const seen = new Set();
+          const nowMs = Date.now();
+          for (let i = 1; i < cards.length && out.length < 25; i++) {
+            const chunk = cards[i].slice(0, 4500);
+            const tsM = chunk.match(/data-match-timestamp="(\d+)"/) || chunk.match(/data-timestamp="(\d+)"/);
+            if (!tsM) continue;
+            const startMs = Number(tsM[1]) * 1000;
+            if (!isFinite(startMs) || startMs < nowMs - 3 * 3600000 || startMs > nowMs + 14 * 86400000) continue;
+
+            const names = [];
+            const nameRe = /<div class="team-name">([^<]+)<\/div>/gi;
+            let nm;
+            while ((nm = nameRe.exec(chunk)) !== null && names.length < 2) {
+              const clean = nm[1].replace(/&amp;/g, '&').replace(/&#039;/g, "'").trim();
+              if (clean) names.push(clean);
+            }
+            if (names.length < 2) continue;
+            const tA = names[0], tB = names[1];
+            if (/^tbd$/i.test(tA) || /^tbd$/i.test(tB) || tA === tB) continue;
+
+            const boM = chunk.match(/\bBo(\d)\b/i);
+            const bo = boM ? Number(boM[1]) : 1;
+            const infoM = chunk.match(/match-ticker-card(?:__|&#95;&#95;)header-info[^>]*>([^<]+)</i);
+            const stageTxt = infoM ? infoM[1].trim() : ('Bo' + bo);
+            const tourM = chunk.match(/match-ticker-card-tournament[\s\S]{0,400}?title="([^"]+)"/i);
+            const tourName = tourM ? tourM[1].replace(/&amp;/g, '&').trim() : 'MLBB Pro Match';
+            const isLive = startMs <= nowMs && startMs >= nowMs - 2 * 3600000;
+            const dedupeKey = (tA + '|' + tB + '|' + Math.floor(startMs / 3600000)).toLowerCase();
+            if (seen.has(dedupeKey)) continue;
+            seen.add(dedupeKey);
+
+            out.push({
+              id: 'liq_mlbb_' + tsM[1] + '_' + i,
+              category: 'esports',
+              league: 'MLBB',
+              source: 'Liquipedia MLBB',
+              tournament: tourName + ' · ' + stageTxt,
+              teamA: tA,
+              teamB: tB,
+              scoreA: 0,
+              scoreB: 0,
+              seriesA: 0,
+              seriesB: 0,
+              bo: bo,
+              isLive: isLive,
+              statusText: isLive ? ('LIVE · ' + stageTxt) : stageTxt,
+              startTime: new Date(startMs).toISOString(),
+              remainFrac: 1.0,
+              rawMarketA: null,
+              rawMarketB: null
+            });
+          }
+          state.feedHealth[key] = { ok: true, count: out.length, msg: out.length + ' MLBB matches' };
+          return out;
+        } catch (e) {
+          state.feedHealth[key] = { ok: false, count: 0, msg: 'Offline / rate-limited' };
+          return [];
         }
       }
 
@@ -2741,13 +2879,20 @@
         try {
           const ctrl = new AbortController();
           const t = setTimeout(function() { ctrl.abort(); }, 8000);
-          const [liveRes, schedRes] = await Promise.all([
-            fetch('https://esports-api.lolesports.com/persisted/gw/getLive?hl=en-US&_cb=' + Date.now(), { headers: headers, signal: ctrl.signal, cache: 'no-store' }),
-            fetch('https://esports-api.lolesports.com/persisted/gw/getSchedule?hl=en-US&_cb=' + Date.now(), { headers: headers, signal: ctrl.signal, cache: 'no-store' })
+          let [liveRes, schedRes] = await Promise.all([
+            fetch('https://esports-api.lolesports.com/persisted/gw/getLive?hl=en-US', { headers: headers, signal: ctrl.signal, cache: 'no-store' }).catch(() => null),
+            fetch('https://esports-api.lolesports.com/persisted/gw/getSchedule?hl=en-US', { headers: headers, signal: ctrl.signal, cache: 'no-store' }).catch(() => null)
           ]);
+          if (!schedRes || !schedRes.ok) {
+            schedRes = await fetch('https://esports-api.lolesports.com/persisted/gw/getSchedule?hl=en-US', { headers: headers, signal: ctrl.signal }).catch(() => null);
+          }
           clearTimeout(t);
-          const liveJson = liveRes.ok ? await liveRes.json() : {};
-          const schedJson = schedRes.ok ? await schedRes.json() : {};
+          if ((!liveRes || !liveRes.ok) && (!schedRes || !schedRes.ok)) {
+            state.feedHealth[key] = { ok: false, count: 0, msg: 'Riot API unreachable' };
+            return [];
+          }
+          const liveJson = (liveRes && liveRes.ok) ? await liveRes.json() : {};
+          const schedJson = (schedRes && schedRes.ok) ? await schedRes.json() : {};
           const liveEvents = (liveJson.data && liveJson.data.schedule && liveJson.data.schedule.events) || [];
           const schedEvents = (schedJson.data && schedJson.data.schedule && schedJson.data.schedule.events) || [];
           const combined = [].concat(liveEvents, schedEvents);
@@ -3071,7 +3216,7 @@
           nba, ncaab, wnba, ncaaw, nfl, ncaaf, nhl, mlb,
           epl, laliga, seriea, bundes, ligue1, ucl, uel, mls,
           ufc, atp, wta, rugby,
-          riotLol, polyAll, dotaLive, panda, eqSync, otaSync, stSync
+          riotLol, polyAll, liqMlbb, dotaLive, panda, eqSync, otaSync, stSync
         ] = await Promise.all([
           fetchEspnMultiDay('NBA', 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard', 'NBA', 'basketball/nba', 'NBA', 5),
           fetchEspnMultiDay('NCAAB', 'https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard', 'NCAAB', 'basketball/mens-college-basketball', 'NCAAB', 3),
@@ -3095,6 +3240,7 @@
           fetchEspnLeague('RUGBY', 'https://site.api.espn.com/apis/site/v2/sports/rugby/180659/scoreboard', 'Rugby', 'rugby/180659', 'RUGBY'),
           fetchRiotLolEsports(),
           fetchPolymarketAllGames(),
+          fetchLiquipediaMlbb(),
           fetchOpenDotaLive(),
           fetchPandaScore(),
           EQ ? EQ.syncOpenDotaProRatingsAndHeroes(baseLookupGlicko) : Promise.resolve(null),
@@ -3120,12 +3266,16 @@
         const polySports = (polyAll && polyAll.sports) ? polyAll.sports : [];
         const polyEsports = (polyAll && polyAll.esports) ? polyAll.esports : [];
 
+        function normAscii(s) {
+          try { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
+          catch (e) { return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
+        }
         function normPair(a, b) {
-          return String(a || '').toLowerCase().replace(/[^a-z0-9]/g, '') + '|' + String(b || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+          return normAscii(a) + '|' + normAscii(b);
         }
         function namesRoughlyMatch(a, b) {
-          const ka = String(a || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-          const kb = String(b || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+          const ka = normAscii(a);
+          const kb = normAscii(b);
           if (ka.length < 3 || kb.length < 3) return false;
           return ka === kb || ka.includes(kb) || kb.includes(ka);
         }
@@ -3133,8 +3283,10 @@
           const unmatched = [];
           polyList.forEach(pm => {
             const hit = targetList.find(m =>
-              (namesRoughlyMatch(m.teamA, pm.teamA) && namesRoughlyMatch(m.teamB, pm.teamB)) ||
-              (namesRoughlyMatch(m.teamA, pm.teamB) && namesRoughlyMatch(m.teamB, pm.teamA))
+              (m.league === pm.league || (m.category === 'sports' && pm.category === 'sports')) && (
+                (namesRoughlyMatch(m.teamA, pm.teamA) && namesRoughlyMatch(m.teamB, pm.teamB)) ||
+                (namesRoughlyMatch(m.teamA, pm.teamB) && namesRoughlyMatch(m.teamB, pm.teamA))
+              )
             );
             if (hit) {
               const sameOrder = namesRoughlyMatch(hit.teamA, pm.teamA);
@@ -3182,7 +3334,7 @@
         const allSports = rawLiveSports.concat(unmatchedPolySports);
 
         const espnConnected = Object.keys(state.feedHealth).some(k => k.startsWith('ESPN ') && state.feedHealth[k].ok === true);
-        const esportsApiConnected = ['Riot LoL Esports', 'OpenDota Live', 'Polymarket Markets', 'PandaScore API'].some(k => state.feedHealth[k] && state.feedHealth[k].ok === true);
+        const esportsApiConnected = ['Riot LoL Esports', 'OpenDota Live', 'Polymarket Markets', 'Liquipedia MLBB', 'PandaScore API'].some(k => state.feedHealth[k] && state.feedHealth[k].ok === true);
         state.liveConnected = espnConnected || esportsApiConnected;
 
         const finishedSet = new Set();
@@ -3253,10 +3405,11 @@
         // All Other Esports (CS2, VALORANT, Dota 2, MLBB, R6, RL, COD, OW, HOK)
         const otherEsportsBase = dedupeMatches([].concat(
           dotaLive,
+          liqMlbb,
           panda.filter(m => m.league !== 'LOL')
         ));
         const unmatchedPolyEsp = attachPolyOdds(otherEsportsBase, polyEsports.filter(m => m.league !== 'LOL'));
-        const liveEsports = mergeVerified(otherEsportsBase.concat(unmatchedPolyEsp), VERIFIED_REAL_ESPORTS, true, 55);
+        const liveEsports = dedupeMatches(mergeVerified(otherEsportsBase.concat(unmatchedPolyEsp), VERIFIED_REAL_ESPORTS, true, 55));
         liveEsports.sort(function(a, b) {
           if (a.isLive !== b.isLive) return a.isLive ? -1 : 1;
           return new Date(a.startTime || 0) - new Date(b.startTime || 0);

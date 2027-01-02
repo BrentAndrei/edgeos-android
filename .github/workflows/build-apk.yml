@@ -22,20 +22,20 @@ jobs:
       - name: Build EdgeOS Debug APK
         run: gradle assembleDebug --no-daemon
       - name: Copy Named APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk EdgeOS-v8.0-SharpPH-debug.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk EdgeOS-v8.1-SharpPH-debug.apk
       - name: Upload EdgeOS APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: EdgeOS-v8.0-SharpPH-APK
-          path: EdgeOS-v8.0-SharpPH-debug.apk
-      - name: Attach APK to v8.0 GitHub Release
+          name: EdgeOS-v8.1-SharpPH-APK
+          path: EdgeOS-v8.1-SharpPH-debug.apk
+      - name: Attach APK to v8.1 GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v8.0 >/dev/null 2>&1; then
-            gh release upload v8.0 EdgeOS-v8.0-SharpPH-debug.apk --clobber
+          if gh release view v8.1 >/dev/null 2>&1; then
+            gh release upload v8.1 EdgeOS-v8.1-SharpPH-debug.apk --clobber
           else
-            gh release create v8.0 EdgeOS-v8.0-SharpPH-debug.apk \
-              --title "EdgeOS v8.0 — Ridge SRS + Form-10 ML, Sharp Consensus & 5 Phone QoL Upgrades" \
-              --notes "EdgeOS v8.0 — 4 real accuracy upgrades trained across 4,114 finished games (+3.82% holdout Brier gain): Opponent-Adjusted Ridge SRS + Last-10 Exponential Form (190 teams OTA-synced weekly), Sharp-Weighted Multi-Book Consensus devigging, fixed low-slope Platt calibration, and Data Reliability Grade (A+/A/B/C) blocking low-data games from BEST BETS. Plus 5 phone Quality-of-Life upgrades: Instant Search & Sort, 1-Tap My App Odds EV checker on every card, Watchlist star pin, Compact 2-line phone view, and 1-Tap Copy Slip + Editable ₱ Stake on open picks."
+            gh release create v8.1 EdgeOS-v8.1-SharpPH-debug.apk \
+              --title "EdgeOS v8.1 — Live MLBB M8 World Championship + 20x Faster Mobile Sync" \
+              --notes "EdgeOS v8.1 — Fixes missing MLBB M8 World Championship matches (adds dedicated Polymarket mobile-legends-bang-bang live odds feed + Liquipedia MLBB live schedule backup + scoped 16-team M8 Glicko-2 priors), replaces 110 MB bloated Polymarket sports events with 2.4 MB moneyline-only feeds (20x faster phone sync, eliminates mobile WebView timeouts), removes 420+ ESPN Tennis TBD vs TBD bracket placeholders, and hardens Riot LoL Esports schedule retry."
           fi
